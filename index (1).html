@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentenced! A Sentence-Combining Game</title>
+  <style>
+    :root {
+      --bg-canvas: #FAF9F6;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F3F2EE;
+      --text-main: #1E293B;
+      --text-muted: #64748B;
+      --border-soft: #E2E8F0;
+
+      --time-main: #0284C7;  --time-bg: #E0F2FE;  --time-border: #BAE6FD;
+      --place-main: #059669; --place-bg: #D1FAE5; --place-border: #A7F3D0;
+      --mixed-main: #7C3AED; --mixed-bg: #EDE9FE; --mixed-border: #DDD6FE;
+      --app-main: #B45309;   --app-bg: #FEF3C7;   --app-border: #FDE68A;
+      --part-main: #BE123C;  --part-bg: #FFE4E6;  --part-border: #FECDD3;
+      --gold: #F59E0B;
+
+      --active-main: var(--time-main);
+      --active-bg: var(--time-bg);
+      --active-border: var(--time-border);
+    }
+    body[data-stage="place"] { --active-main: var(--place-main); --active-bg: var(--place-bg); --active-border: var(--place-border); }
+    body[data-stage="mixed"] { --active-main: var(--mixed-main); --active-bg: var(--mixed-bg); --active-border: var(--mixed-border); }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .topbar {
+      width: 100%; max-width: 680px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 4px 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--active-bg); color: var(--active-main);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .star-count {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E;
+      padding: 6px 12px; border-radius: 999px; font-weight: 800; font-size: 0.9rem;
+    }
+    .star-count .star { color: var(--gold); font-size: 1.05rem; }
+    .star-count .star-max { color: #B45309; opacity: 0.6; font-weight: 600; }
+    .star-count.pop { animation: pop 0.6s ease; }
+    @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+
+    .pill-btn {
+      background: var(--bg-card); border: 1px solid var(--border-soft); color: var(--text-main);
+      padding: 7px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .pill-btn:hover { background: var(--bg-subtle); }
+    .pill-btn.armed { background: #FEF2F2; border-color: #FCA5A5; color: #B91C1C; }
+
+    .stepper {
+      width: 100%; max-width: 680px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px;
+    }
+    .step-chip {
+      background: var(--bg-card); border: 2px solid var(--border-soft); border-radius: 14px;
+      padding: 9px 12px; text-align: center; font-size: 0.82rem; font-weight: 600; color: var(--text-muted);
+      transition: all 0.2s;
+    }
+    .step-chip.on-time  { border-color: var(--time-main);  background: var(--time-bg);  color: var(--time-main); }
+    .step-chip.on-place { border-color: var(--place-main); background: var(--place-bg); color: var(--place-main); }
+    .step-chip.on-mixed { border-color: var(--mixed-main); background: var(--mixed-bg); color: var(--mixed-main); }
+    .dots { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #E2E8F0; }
+    .dot.done { background: var(--gold); }
+    .dot.current { box-shadow: 0 0 0 2px currentColor; background: #FFFFFF; }
+
+    .workspace {
+      position: relative;
+      width: 100%; max-width: 680px;
+      background: var(--bg-card); border: 1px solid var(--border-soft); border-radius: 22px;
+      padding: 24px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+    }
+    .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .q-badge { font-size: 0.85rem; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: var(--active-bg); color: var(--active-main); }
+    .role-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .role-tag { font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid transparent; }
+    .role-opener { background: var(--active-bg); color: var(--active-main); border-color: var(--active-border); }
+    .role-app { background: var(--app-bg); color: var(--app-main); border-color: var(--app-border); }
+    .role-part { background: var(--part-bg); color: var(--part-main); border-color: var(--part-border); }
+
+    .milestone-pill, .remix-banner {
+      padding: 10px 14px; border-radius: 12px; font-size: 0.88rem; font-weight: 600;
+      margin-bottom: 14px; display: none;
+    }
+    .milestone-pill { background: var(--part-bg); color: var(--part-main); border: 1px solid var(--part-border); }
+    .remix-banner { background: #FFFBEB; color: #78350F; border: 1px solid #FDE68A; }
+    .remix-banner .orig { display: block; margin-top: 6px; font-weight: 500; font-style: italic; color: var(--text-main); }
+
+    .prompt-instruction { font-size: 1.05rem; font-weight: 600; margin-bottom: 12px; }
+    .subject-pill { display: inline-block; background: var(--bg-subtle); border: 1px solid var(--border-soft); padding: 1px 9px; border-radius: 8px; font-weight: 800; }
+
+    .moves-banner {
+      background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 14px;
+      padding: 11px 14px; font-size: 0.9rem; margin-bottom: 16px; line-height: 1.8;
+    }
+
+    .hl-time, .hl-place, .hl-mixed, .hl-app, .hl-part { padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+    .hl-time  { background: var(--time-bg);  color: var(--time-main); }
+    .hl-place { background: var(--place-bg); color: var(--place-main); }
+    .hl-mixed { background: var(--mixed-bg); color: var(--mixed-main); }
+    .hl-app   { background: var(--app-bg);   color: var(--app-main); }
+    .hl-part  { background: var(--part-bg);  color: var(--part-main); }
+    .hl-name  { font-weight: 800; }
+    .hl-bad   { text-decoration: underline wavy #DC2626; text-underline-offset: 4px; }
+
+    .sentences-stack { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+    .sentence-strip {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--bg-subtle); border: 1px solid var(--border-soft); border-radius: 14px; padding: 12px 14px;
+    }
+    .strip-num {
+      width: 26px; height: 26px; border-radius: 8px; background: var(--bg-card); border: 1px solid #CBD5E1;
+      font-size: 0.82rem; font-weight: 800; color: var(--text-muted);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .strip-text { font-size: 1rem; font-weight: 500; }
+
+    .helper-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .helper-toggle {
+      background: transparent; border: 1px solid var(--border-soft); color: var(--text-muted);
+      padding: 6px 12px; border-radius: 10px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .helper-toggle:hover, .helper-toggle.open { background: var(--bg-subtle); color: var(--text-main); }
+    .drawer-box {
+      display: none; background: #F8FAFC; border: 1px solid var(--border-soft); border-radius: 14px;
+      padding: 12px 14px; margin-bottom: 14px; font-size: 0.9rem;
+    }
+    .drawer-box.open { display: block; }
+    .drawer-box ul { margin: 6px 0 0 18px; }
+    .drawer-box li { margin-bottom: 4px; }
+    .word-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .word-chip {
+      background: var(--active-bg); color: var(--active-main); border: 1px solid var(--active-border);
+      padding: 5px 11px; border-radius: 999px; font-size: 0.84rem; font-weight: 700; cursor: pointer;
+    }
+
+    .editor-label { display: block; font-size: 0.85rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
+    textarea {
+      width: 100%; min-height: 96px; padding: 14px; border-radius: 16px; border: 2px solid #CBD5E1;
+      font-family: inherit; font-size: 1.02rem; line-height: 1.5; color: var(--text-main); background: #FFFFFF;
+      resize: vertical; transition: border-color 0.15s;
+    }
+    textarea:focus { outline: none; border-color: var(--active-main); }
+    textarea[readonly] { background: #F8FAFC; color: var(--text-muted); }
+
+    .action-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+    .btn-primary {
+      background: var(--active-main); color: #FFFFFF; border: none; padding: 12px 22px; border-radius: 14px;
+      font-size: 0.96rem; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+    }
+    .btn-primary:hover { filter: brightness(0.95); }
+    .btn-secondary {
+      background: var(--bg-subtle); color: var(--text-main); border: 1px solid var(--border-soft);
+      padding: 11px 16px; border-radius: 14px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-secondary:hover { background: #E2E8F0; }
+    .btn-gold { background: var(--gold); color: #422006; }
+    .hidden { display: none !important; }
+
+    .feedback-card {
+      position: relative; display: none; margin-top: 18px; border-radius: 16px; padding: 16px 18px;
+      border: 2px solid var(--border-soft); background: #F8FAFC; overflow: visible;
+    }
+    .feedback-card.open { display: block; }
+    .feedback-card.pass { background: #ECFDF5; border-color: #6EE7B7; }
+    .feedback-card.retry { background: #FFFBEB; border-color: #FCD34D; }
+    .fb-title { font-weight: 800; font-size: 1rem; margin-bottom: 10px; padding-right: 120px; }
+    .fb-row { font-size: 0.92rem; margin-bottom: 6px; }
+    .checklist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .check-chip { font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid; }
+    .check-chip.ok { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
+    .check-chip.no { background: #FFFFFF; color: #92400E; border-color: #FCD34D; }
+    .echo {
+      background: #FFFFFF; border: 1px solid var(--border-soft); border-radius: 12px;
+      padding: 10px 12px; margin-bottom: 10px; font-size: 0.98rem; line-height: 2;
+    }
+    .echo-label { font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .fb-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+
+    .stamp {
+      position: absolute; top: 10px; right: 14px;
+      border: 3px solid #059669; color: #059669; border-radius: 10px;
+      padding: 4px 10px; font-weight: 900; font-size: 1rem; letter-spacing: 0.12em;
+      transform: rotate(-8deg); opacity: 0; pointer-events: none; background: rgba(255,255,255,0.7);
+    }
+    .stamp.show { opacity: 1; }
+    .stamp.animate { animation: stampIn 0.45s cubic-bezier(.2,1.6,.4,1) both; }
+    @keyframes stampIn {
+      0% { opacity: 0; transform: rotate(-8deg) scale(2.6); }
+      100% { opacity: 1; transform: rotate(-8deg) scale(1); }
+    }
+    .burst { position: absolute; top: 24px; right: 60px; width: 0; height: 0; pointer-events: none; }
+    .burst span {
+      position: absolute; width: 9px; height: 9px; border-radius: 2px; opacity: 0;
+      animation: fly 0.9s ease-out forwards;
+    }
+    @keyframes fly {
+      0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+      100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stamp.animate, .star-count.pop, .burst span { animation: none; }
+      .stamp.animate { opacity: 1; }
+    }
+
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 50;
+      padding: 16px; overflow-y: auto; align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-box {
+      background: #FFFFFF; border-radius: 24px; max-width: 640px; width: 100%; padding: 26px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25); border: 2px solid var(--border-soft); margin: auto;
+    }
+    .modal-box h2 { font-size: 1.3rem; margin-bottom: 8px; }
+    .modal-box p.lead { color: var(--text-muted); font-size: 0.95rem; }
+    .shift-banner {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+      font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; margin-bottom: 12px;
+    }
+    .model-card { background: #F8FAFC; border: 1px solid var(--border-soft); border-radius: 16px; padding: 14px 16px; margin-top: 12px; }
+    .model-source { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 8px; }
+    .model-combined { font-size: 0.98rem; font-weight: 600; line-height: 1.9; }
+    .model-note { font-size: 0.82rem; color: var(--text-muted); margin-top: 6px; font-style: italic; }
+    .modal-actions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+
+    .saved-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+    .saved-item { background: #F8FAFC; border: 1px solid var(--border-soft); border-radius: 12px; padding: 10px 14px; font-size: 0.92rem; }
+    .saved-item.remix { border-color: #FDE68A; background: #FFFBEB; }
+
+    .finish-stars { font-size: 2.2rem; color: var(--gold); font-weight: 900; text-align: center; margin: 10px 0 2px; }
+    .finish-sub { text-align: center; color: var(--text-muted); font-size: 0.9rem; }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1E293B; color: #FFFFFF; padding: 10px 18px; border-radius: 999px;
+      font-size: 0.88rem; font-weight: 600; display: none; z-index: 100;
+    }
+    .toast.show { display: block; }
+
+
+    /* ===== Stage skin for the game screens ===== */
+    body {
+      background:
+        radial-gradient(ellipse 70% 40% at 50% 0%, rgba(255, 236, 179, .16), transparent 70%),
+        radial-gradient(ellipse at 50% 120%, #2a1f3d 0%, #0d0a14 60%, #050308 100%);
+      background-color: #0d0a14;
+      background-attachment: fixed;
+      padding-top: 66px;
+    }
+    .page-valance {
+      position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 30; pointer-events: none;
+      background:
+        radial-gradient(circle at 30px -8px, #b3262e 0 36px, transparent 37px) 0 0 / 60px 60px repeat-x,
+        linear-gradient(#7a151b, #7a151b) 0 0 / 100% 18px no-repeat;
+      filter: drop-shadow(0 6px 8px rgba(0,0,0,.55));
+    }
+    .side-drape {
+      position: fixed; top: 0; bottom: 0; width: 64px; z-index: 1; pointer-events: none;
+      background:
+        linear-gradient(180deg, rgba(0,0,0,.3), transparent 14%, transparent 82%, rgba(0,0,0,.5)),
+        repeating-linear-gradient(90deg, #5c0f14 0px, #8f1d24 12px, #b3262e 20px, #8f1d24 28px, #5c0f14 40px);
+    }
+    .side-drape.l { left: 0; border-bottom-right-radius: 60px 220px; box-shadow: inset -10px 0 22px rgba(0,0,0,.55); }
+    .side-drape.r { right: 0; border-bottom-left-radius: 60px 220px; box-shadow: inset 10px 0 22px rgba(0,0,0,.55); }
+    @media (max-width: 900px) { .side-drape { width: 16px; } }
+    .topbar, .stepper, .workspace { position: relative; z-index: 2; }
+
+    .brand { font-family: Georgia, "Times New Roman", serif; font-size: 1.55rem; font-weight: 700; color: #FEF3C7; text-shadow: 0 0 16px rgba(245, 158, 11, .55); }
+    .brand-icon { background: #1a1220; border: 2px solid #F59E0B; color: #FCD34D; box-shadow: 0 0 12px rgba(245, 158, 11, .4); }
+    .pill-btn { background: transparent; color: #E2E8F0; border-color: rgba(255,255,255,.3); }
+    .pill-btn:hover { background: rgba(255,255,255,.08); }
+    .pill-btn.armed { background: #7a151b; border-color: #FCA5A5; color: #FEF3C7; }
+    .star-count { background: #1a1220; border: 2px solid #F59E0B; color: #FEF3C7; box-shadow: 0 0 14px rgba(245, 158, 11, .35); }
+    .star-count .star-max { color: #FCD34D; }
+
+    .step-chip { background: rgba(26, 18, 32, .88); border: 2px solid rgba(255,255,255,.12); color: #94A3B8; padding: 10px 12px 9px; }
+    .step-chip .act-k { font-size: .68rem; letter-spacing: .32em; text-transform: uppercase; font-weight: 800; }
+    .step-chip .act-t { font-family: Georgia, "Times New Roman", serif; font-size: 1.02rem; font-weight: 400; color: #CBD5E1; }
+    .step-chip.on-time  { background: rgba(26,18,32,.95); border-color: #7DD3FC; color: #7DD3FC; box-shadow: 0 0 20px rgba(125,211,252,.35); }
+    .step-chip.on-place { background: rgba(26,18,32,.95); border-color: #6EE7B7; color: #6EE7B7; box-shadow: 0 0 20px rgba(110,231,183,.35); }
+    .step-chip.on-mixed { background: rgba(26,18,32,.95); border-color: #C4B5FD; color: #C4B5FD; box-shadow: 0 0 20px rgba(196,181,253,.35); }
+    .step-chip[class*="on-"] .act-t { color: #FFFBEB; }
+    .dot { background: rgba(255,255,255,.15); }
+    .dot.done { background: #FDE68A; box-shadow: 0 0 8px #FCD34D; }
+    .dot.current { background: transparent; box-shadow: 0 0 0 2px currentColor; }
+
+    .workspace {
+      background: #FFFDF7; border: 1px solid #E7D9B5; border-radius: 18px;
+      box-shadow: 0 0 0 6px rgba(26,18,32,.92), 0 0 0 8px rgba(245,158,11,.55), 0 30px 80px rgba(0,0,0,.6), 0 0 140px rgba(255,236,179,.14);
+    }
+    .q-badge { background: #1a1220; color: #FCD34D; letter-spacing: .14em; text-transform: uppercase; font-size: .76rem; font-weight: 800; padding: 6px 14px; }
+    .prompt-instruction { font-family: Georgia, "Times New Roman", serif; font-size: 1.22rem; font-weight: 400; line-height: 1.6; }
+    .subject-pill { background: #1a1220; color: #FEF3C7; border-color: #1a1220; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 1rem; }
+    .moves-banner { background: #FBF5E6; border: none; border-left: 4px solid var(--active-main); border-radius: 10px; }
+    .section-label { font-size: .72rem; letter-spacing: .25em; text-transform: uppercase; font-weight: 800; color: #8f1d24; margin-bottom: 8px; }
+    .sentence-strip { background: #FFFFFF; border: 1px solid #EADFC4; box-shadow: 0 1px 2px rgba(122, 21, 27, .06); }
+    .strip-num { background: #7a151b; color: #FEF3C7; border: none; border-radius: 50%; }
+    .helper-toggle { border-color: #E7D9B5; color: #7a5b2a; border-radius: 999px; }
+    .helper-toggle:hover, .helper-toggle.open { background: #FBF5E6; color: #7a151b; }
+    .drawer-box { background: #FBF5E6; border-color: #EADFC4; }
+    .editor-label { color: #8f1d24; letter-spacing: .22em; text-transform: uppercase; font-size: .72rem; font-weight: 800; }
+    textarea { border-color: #E7D9B5; }
+    textarea:focus { border-color: #F59E0B; box-shadow: 0 0 0 4px rgba(245, 158, 11, .15); }
+    textarea[readonly] { background: #FBF5E6; }
+
+    .btn-primary {
+      background: #F59E0B; color: #2a1704; border-radius: 999px; text-transform: uppercase; letter-spacing: .08em;
+      font-weight: 900; font-size: .9rem; padding: 13px 24px; box-shadow: 0 0 18px rgba(245, 158, 11, .35);
+    }
+    .btn-secondary { background: transparent; border: 1px solid #E7D9B5; color: #7a151b; border-radius: 999px; }
+    .btn-secondary:hover { background: #FBF5E6; }
+    .btn-gold { background: #7a151b; color: #FEF3C7; box-shadow: 0 0 18px rgba(122, 21, 27, .3); }
+
+    .milestone-pill { background: #FFF1F2; border-color: #FECDD3; }
+    .remix-banner { background: #1a1220; color: #FEF3C7; border: 2px solid #F59E0B; box-shadow: 0 0 18px rgba(245,158,11,.25); }
+    .remix-banner .orig { color: #E2E8F0; }
+    .feedback-card { border-radius: 14px; }
+    .feedback-card.pass { background: #FFFBEB; border-color: #F59E0B; box-shadow: 0 0 30px rgba(245, 158, 11, .25); }
+    .feedback-card.retry { background: #FFFFFF; border: 1px solid #EADFC4; border-left: 5px solid #8f1d24; }
+    .fb-title { font-family: Georgia, "Times New Roman", serif; font-size: 1.25rem; font-weight: 400; }
+    .feedback-card.retry .fb-title { color: #7a151b; }
+    .stamp { border-color: #8f1d24; color: #8f1d24; font-family: Georgia, "Times New Roman", serif; letter-spacing: .06em; font-size: 1.15rem; }
+    .echo { background: #FFFDF7; border-color: #EADFC4; }
+    .echo-label { color: #8f1d24; }
+
+    .modal-overlay { background: rgba(5, 3, 8, .86); }
+    .modal-box {
+      position: relative; background: #1a1220; color: #F8FAFC; border: 3px solid #F59E0B;
+      box-shadow: 0 0 0 6px #1a1220, 0 0 60px rgba(245, 158, 11, .35);
+    }
+    .modal-box h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 1.7rem; color: #FEF3C7; text-shadow: 0 0 14px rgba(245, 158, 11, .4); }
+    .modal-box p.lead { color: #CBD5E1; }
+    .modal-box .btn-secondary { color: #E2E8F0; border-color: rgba(255,255,255,.3); }
+    .modal-box .btn-secondary:hover { background: rgba(255,255,255,.08); }
+    .modal-box .bulbs { left: 18px; right: 18px; }
+    .modal-box .bulbs.top { top: 10px; } .modal-box .bulbs.bottom { bottom: 10px; }
+    .finish-box { padding-top: 40px; padding-bottom: 44px; text-align: center; }
+    .finish-box .saved-list { text-align: left; }
+    .finish-box .modal-actions { justify-content: center; }
+    .finish-kicker { text-transform: uppercase; letter-spacing: .4em; font-weight: 800; font-size: .8rem; color: #FCD34D; margin-bottom: 6px; }
+    .finish-stars { text-shadow: 0 0 22px rgba(245, 158, 11, .6); }
+    .finish-sub { color: #CBD5E1; }
+    .saved-item { background: #FFFDF7; color: var(--text-main); border-color: #E7D9B5; }
+    .saved-item.remix { background: #FEF3C7; border-color: #F59E0B; }
+    .toast { background: #F59E0B; color: #2a1704; box-shadow: 0 0 20px rgba(245,158,11,.5); }
+
+    /* ===== Theater: title screen + act slides ===== */
+    .theater {
+      position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center;
+      overflow-y: auto; overflow-x: hidden; color: #F8FAFC; transition: opacity 0.5s ease;
+      background:
+        radial-gradient(ellipse 55% 50% at 50% 40%, rgba(255, 236, 179, 0.16) 0%, rgba(255, 236, 179, 0.05) 45%, transparent 70%),
+        radial-gradient(ellipse at 50% 120%, #2a1f3d 0%, #0d0a14 60%, #050308 100%);
+      --th: #FCD34D;
+    }
+    .theater.show { display: flex; }
+    .theater.fade { opacity: 0; }
+    .theater[data-theme="time"]  { --th: #7DD3FC; }
+    .theater[data-theme="place"] { --th: #6EE7B7; }
+    .theater[data-theme="mixed"] { --th: #C4B5FD; }
+    .theater[data-theme="part"]  { --th: #FDA4AF; }
+
+    .curtain {
+      position: fixed; top: 0; bottom: 0; width: 50.5%; z-index: 5;
+      transition: transform 1.25s cubic-bezier(.7, 0, .25, 1);
+      background:
+        linear-gradient(180deg, rgba(0,0,0,.3), transparent 14%, transparent 82%, rgba(0,0,0,.5)),
+        repeating-linear-gradient(90deg, #5c0f14 0px, #8f1d24 18px, #b3262e 30px, #8f1d24 42px, #5c0f14 60px);
+    }
+    .curtain.l { left: 0; box-shadow: inset -14px 0 28px rgba(0,0,0,.55); }
+    .curtain.r { right: 0; box-shadow: inset 14px 0 28px rgba(0,0,0,.55); }
+    .theater.open .curtain.l { transform: translateX(-102%); }
+    .theater.open .curtain.r { transform: translateX(102%); }
+    .valance {
+      position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 6; pointer-events: none;
+      background:
+        radial-gradient(circle at 30px -8px, #b3262e 0 36px, transparent 37px) 0 0 / 60px 60px repeat-x,
+        linear-gradient(#7a151b, #7a151b) 0 0 / 100% 18px no-repeat;
+      filter: drop-shadow(0 6px 8px rgba(0,0,0,.55));
+    }
+
+    .title-layer { position: relative; z-index: 7; text-align: center; padding: 80px 20px 30px; max-width: 600px; width: 100%; }
+    .marquee {
+      position: relative; background: #1a1220; border-radius: 18px; padding: 44px 26px 40px;
+      border: 3px solid #F59E0B; box-shadow: 0 0 0 6px #1a1220, 0 0 50px rgba(245, 158, 11, .35);
+    }
+    .bulbs { position: absolute; left: 16px; right: 16px; display: flex; justify-content: space-between; }
+    .bulbs.top { top: 12px; } .bulbs.bottom { bottom: 12px; }
+    .bulbs i { width: 8px; height: 8px; border-radius: 50%; background: #FDE68A; box-shadow: 0 0 8px #FCD34D; animation: twinkle 1.2s infinite; }
+    .bulbs i:nth-child(even) { animation-delay: .6s; }
+    @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+    .marquee h1 {
+      font-family: Georgia, "Times New Roman", serif; font-size: 2.7rem; letter-spacing: .03em; line-height: 1.1;
+      color: #FEF3C7; text-shadow: 0 0 18px rgba(245, 158, 11, .6);
+    }
+    .marquee .sub { text-transform: uppercase; letter-spacing: .32em; color: #FCD34D; font-weight: 800; font-size: .82rem; margin-top: 10px; }
+    .marquee .tag { color: #E2E8F0; margin-top: 16px; font-size: 1.02rem; font-style: italic; }
+    .playbill { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+    .playbill span { border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 4px 12px; font-size: .8rem; color: #E2E8F0; }
+    .title-btns { margin-top: 26px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .btn-stage {
+      background: #F59E0B; color: #2a1704; border: none; padding: 14px 30px; border-radius: 999px;
+      font-weight: 900; font-size: 1rem; letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+      box-shadow: 0 0 24px rgba(245, 158, 11, .5);
+    }
+    .btn-stage:hover { filter: brightness(1.06); }
+    .btn-ghost {
+      background: transparent; color: #E2E8F0; border: 1px solid rgba(255,255,255,.35);
+      padding: 13px 22px; border-radius: 999px; font-weight: 700; font-size: .95rem; cursor: pointer;
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,.08); }
+
+    .slide-layer { position: relative; z-index: 4; width: 100%; max-width: 680px; padding: 76px 20px 28px; display: none; flex-direction: column; justify-content: center; min-height: 100%; }
+    .slide { text-align: center; animation: slideIn .55s ease both; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .sl-kicker { text-transform: uppercase; letter-spacing: .35em; font-weight: 800; font-size: .8rem; color: var(--th); }
+    .sl-title { font-family: Georgia, "Times New Roman", serif; font-size: 2.1rem; line-height: 1.15; margin: 6px 0 16px; color: #FFFBEB; }
+    .slide.act { padding: 40px 0; }
+    .slide.act .sl-kicker { font-size: 1.05rem; letter-spacing: .55em; animation: fadeUp .8s ease .7s both; }
+    .slide.act .sl-title { font-size: 3.6rem; text-shadow: 0 0 30px rgba(255, 236, 179, .35); animation: actIn 1.4s ease 1.1s both; }
+    @keyframes actIn { from { opacity: 0; letter-spacing: .5em; filter: blur(8px); } to { opacity: 1; letter-spacing: .02em; filter: none; } }
+    .sl-line { font-size: 1.15rem; color: #E2E8F0; font-style: italic; animation: fadeUp .8s ease 2.2s both; }
+    .sl-p { color: #E2E8F0; font-size: 1.02rem; margin: 10px auto; max-width: 560px; }
+    .sl-p.dim { color: #94A3B8; }
+    .ex {
+      background: #FFFDF7; color: var(--text-main); border-radius: 16px; padding: 14px 16px; text-align: left;
+      margin: 14px auto; max-width: 580px; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    }
+    .ex-strip { background: #F3F2EE; border: 1px solid #E2E8F0; border-radius: 10px; padding: 7px 11px; margin-bottom: 6px; font-size: .95rem; }
+    .ex-arrow { text-align: center; color: #B45309; font-weight: 900; font-size: 1.1rem; margin: 2px 0 4px; animation: fadeUp .5s ease .5s both; }
+    .ex-result { font-size: 1.05rem; font-weight: 600; line-height: 1.9; animation: fadeUp .6s ease .85s both; }
+    .ex-note { font-size: .82rem; color: var(--text-muted); font-style: italic; margin-top: 4px; }
+    .sl-rule {
+      display: inline-block; margin-top: 6px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2);
+      border-left: 4px solid var(--th); border-radius: 12px; padding: 10px 14px; color: #FEF3C7; font-weight: 600;
+      max-width: 580px; text-align: left; animation: fadeUp .6s ease 1.1s both;
+    }
+    .sl-list { list-style: none; text-align: left; max-width: 540px; margin: 6px auto; }
+    .sl-list li { padding: 10px 14px; background: rgba(255,255,255,.07); border-radius: 12px; margin-bottom: 8px; color: #E2E8F0; }
+    .sl-list .gold { color: #FCD34D; font-weight: 800; }
+    .sl-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 28px; }
+    .sl-nav .spacer { min-width: 90px; }
+    .sl-dots { display: flex; gap: 7px; }
+    .sl-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.25); }
+    .sl-dots i.on { background: var(--th); box-shadow: 0 0 8px var(--th); }
+    .skip-link { position: fixed; top: 64px; right: 18px; z-index: 8; background: none; border: none; color: #94A3B8; font-size: .85rem; cursor: pointer; text-decoration: underline; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .curtain { transition: none; }
+      .slide, .slide *, .bulbs i { animation: none !important; }
+    }
+
+    @media (max-width: 520px) {
+      .marquee h1 { font-size: 2rem; }
+      .slide.act .sl-title { font-size: 2.6rem; }
+      .sl-title { font-size: 1.7rem; }
+      .workspace { padding: 18px 16px; }
+      .stepper { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      .step-chip { padding: 8px 4px; }
+      .step-chip .act-k { letter-spacing: .18em; }
+      .step-chip .act-t { font-size: .8rem; line-height: 1.25; }
+      .feedback-card.retry .fb-title { margin-top: 0; }
+      .brand { font-size: 1.3rem; }
+      .fb-title { padding-right: 0; margin-top: 34px; }
+    }
+  </style>
+</head>
+<body data-stage="time">
+  <div class="page-valance"></div>
+  <div class="side-drape l"></div>
+  <div class="side-drape r"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+      </div>
+      <span>Sentenced!</span>
+    </div>
+    <div class="top-actions">
+      <span class="star-count" id="star-count" title="Stars earned"><span class="star">&#9733;</span><span id="star-num">0</span><span class="star-max">/27</span></span>
+      <button type="button" class="pill-btn" onclick="playDeck(deckFor())">How to Play</button>
+      <button type="button" class="pill-btn" onclick="openSavedModal()"><span>My Sentences (<span id="saved-count">0</span>)</span></button>
+      <button type="button" class="pill-btn" id="restart-btn" onclick="restartClick()">Restart</button>
+    </div>
+  </header>
+
+  <nav class="stepper" aria-label="Stages">
+    <div class="step-chip" id="step-time"><div class="act-k">Act I</div><div class="act-t">The Clock</div><div class="dots" id="dots-time"></div></div>
+    <div class="step-chip" id="step-place"><div class="act-k">Act II</div><div class="act-t">The Compass</div><div class="dots" id="dots-place"></div></div>
+    <div class="step-chip" id="step-mixed"><div class="act-k">Act III</div><div class="act-t">Clock &amp; Compass</div><div class="dots" id="dots-mixed"></div></div>
+  </nav>
+
+  <main class="workspace">
+    <div class="card-header">
+      <span class="q-badge" id="question-badge"></span>
+      <div class="role-badges" id="role-badges"></div>
+    </div>
+
+    <div class="milestone-pill" id="milestone-pill">
+      &#9733; New move unlocked: the <strong>participial phrase</strong>. Turn one sentence into an -ing phrase and attach it with a comma.
+    </div>
+
+    <div class="remix-banner" id="remix-banner">
+      <strong>&#9733; Encore! Remix round:</strong> same sentences, a <em>different shape</em>. Rearrange the moves to earn a bonus star.
+      <span class="orig" id="remix-orig"></span>
+    </div>
+
+    <p class="prompt-instruction" id="prompt-instruction"></p>
+    <div class="moves-banner" id="moves-banner"></div>
+    <div class="section-label">Sentences to combine</div>
+    <div class="sentences-stack" id="sentences-stack"></div>
+
+    <div class="helper-bar">
+      <button type="button" class="helper-toggle" id="btn-words" onclick="toggleDrawer('words')">Starter Words</button>
+      <button type="button" class="helper-toggle" id="btn-hint" onclick="toggleDrawer('hint')">Quick Hint</button>
+    </div>
+    <div class="drawer-box" id="drawer-words">
+      <strong id="drawer-words-title"></strong>
+      <div class="word-chips" id="word-chips"></div>
+    </div>
+    <div class="drawer-box" id="drawer-hint"><div id="hint-text"></div></div>
+
+    <label class="editor-label" for="student-input">Your combined sentence (just one)</label>
+    <textarea id="student-input" placeholder="Type your combined sentence here..."></textarea>
+
+    <div class="action-row">
+      <div>
+        <button type="button" class="btn-secondary" id="new-btn" onclick="differentSentences()">Different Sentences</button>
+        <button type="button" class="btn-secondary hidden" id="skip-btn" onclick="nextQuestion()">Skip Remix &rarr;</button>
+      </div>
+      <button type="button" class="btn-primary" id="check-btn" onclick="checkSentence()">&#10003; Check My Sentence</button>
+    </div>
+
+    <div class="feedback-card" id="feedback-card">
+      <div class="stamp" id="stamp">BRAVO!</div>
+      <div class="burst" id="burst"></div>
+      <div class="fb-title" id="fb-title"></div>
+      <div class="checklist" id="fb-checklist"></div>
+      <div class="echo" id="fb-echo"></div>
+      <div class="fb-row" id="fb-worked"></div>
+      <div class="fb-row" id="fb-fix"></div>
+      <div class="fb-buttons">
+        <button type="button" class="btn-primary btn-gold hidden" id="remix-btn" onclick="startRemix()">&#9733; Remix It (+1 star)</button>
+        <button type="button" class="btn-primary hidden" id="next-btn" onclick="nextQuestion()">Next Scene &rarr;</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Theater: title screen + act slides -->
+  <div class="theater" id="theater" data-theme="time" role="dialog" aria-modal="true" aria-label="Sentenced!">
+    <div class="curtain l"></div>
+    <div class="curtain r"></div>
+    <div class="valance"></div>
+    <button type="button" class="skip-link hidden" id="skip-link" onclick="closeDeck()">Skip intro</button>
+
+    <div class="title-layer" id="title-layer">
+      <div class="marquee">
+        <div class="bulbs top" id="bulbs-top"></div>
+        <div class="bulbs bottom" id="bulbs-bottom"></div>
+        <div class="sub">Now Playing</div>
+        <h1>Sentenced!</h1>
+        <div class="sub">Sentence Combining</div>
+        <p class="tag">Short, choppy sentences go in. One strong sentence comes out.</p>
+        <div class="playbill"><span>3 acts</span><span>9 sentences</span><span>27 stars</span></div>
+      </div>
+      <div class="title-btns" id="title-btns"></div>
+    </div>
+
+    <div class="slide-layer" id="slide-layer">
+      <div id="slide-holder"></div>
+      <div class="sl-nav">
+        <button type="button" class="btn-ghost" id="sl-back" onclick="deckBack()">&larr; Back</button>
+        <div class="sl-dots" id="sl-dots"></div>
+        <button type="button" class="btn-stage" id="sl-next" onclick="deckNext()">Next &rarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- My sentences -->
+  <div class="modal-overlay" id="saved-modal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <h2>My Sentences</h2>
+      <p class="lead">Every sentence the game accepted, including remixes.</p>
+      <div class="saved-list" id="saved-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="closeModal('saved-modal')">Close</button>
+        <button type="button" class="btn-primary" onclick="copyForClassroom()">Copy for Google Classroom</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Finish -->
+  <div class="modal-overlay" id="finish-modal" role="dialog" aria-modal="true">
+    <div class="modal-box finish-box">
+      <div class="bulbs top" id="fin-bulbs-top"></div>
+      <div class="bulbs bottom" id="fin-bulbs-bottom"></div>
+      <div class="finish-kicker">&#9733; Curtain Call &#9733;</div>
+      <h2>Bravo! You finished all three acts.</h2>
+      <div class="finish-stars">&#9733; <span id="finish-stars">0</span> / 27</div>
+      <p class="finish-sub">One star for each solve, one for solving on the first try, and one for each remix.</p>
+      <div class="saved-list" id="finish-list"></div>
+      <p class="lead">Copy your sentences and paste them into your Google Classroom assignment.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" onclick="playAgain()">Play Again</button>
+        <button type="button" class="btn-primary" style="background: var(--gold); color: #422006;" onclick="copyForClassroom()">Copy for Google Classroom</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- ===================== ENGINE: sentence generator + checker (no page code) ===================== -->
+  <script id="engine">
+    // Each scene keeps a character's details consistent. The generator mixes pieces within a scene.
+    // To add a scene: give 2+ appositives, 4+ actions, 3+ [past, -ing] pairs, 3+ times, 3+ [verb, place] pairs.
+    // Keep phrases free of commas, "and", and pronouns (he/she/his/her).
+    var SCENES = [
+      { apps: ["the youngest keeper on the coast", "a retired sailor"],
+        actions: ["unlocked the lighthouse door", "checked the rotating beacon", "polished the brass lens", "logged the passing ships"],
+        parts: [["hummed an old sea shanty", "humming an old sea shanty"], ["gripped a rusty lantern", "gripping a rusty lantern"], ["ignored the howling wind", "ignoring the howling wind"]],
+        times: ["after midnight", "before the storm", "at dawn"],
+        places: [["stood", "inside the lantern room"], ["waited", "on the rocky shore"], ["worked", "at the top of the tower"]] },
+      { apps: ["the neighborhood baker", "a pastry chef from Lyon"],
+        actions: ["kneaded the sourdough loaves", "slid the trays into the oven", "frosted the birthday cake", "swept the floury floor"],
+        parts: [["dusted flour from an apron", "dusting flour from an apron"], ["whistled a cheerful tune", "whistling a cheerful tune"], ["balanced a tray of croissants", "balancing a tray of croissants"]],
+        times: ["at dawn", "before the morning rush", "during the heat wave"],
+        places: [["worked", "behind the crowded counter"], ["stood", "beside the brick oven"], ["waited", "inside the narrow kitchen"]] },
+      { apps: ["a visiting museum researcher", "the expedition's lead scientist"],
+        actions: ["examined the ancient fossil", "measured the dinosaur bone", "photographed the rock layers", "labeled the stone samples"],
+        parts: [["brushed dust from the stone", "brushing dust from the stone"], ["squinted at the bright sky", "squinting at the bright sky"], ["wore a wide-brimmed hat", "wearing a wide-brimmed hat"]],
+        times: ["after lunch", "before sunset", "during the dry season"],
+        places: [["knelt", "beside the canyon ridge"], ["crouched", "inside the dig site"], ["stood", "at the edge of the cliff"]] },
+      { apps: ["a skilled bookbinder", "the library's rare-book expert"],
+        actions: ["repaired the torn leather spine", "stitched the loose pages", "glued the cracked cover", "restored the faded title"],
+        parts: [["used a fine bone folder", "using a fine bone folder"], ["held a magnifying glass", "holding a magnifying glass"], ["sipped cold coffee", "sipping cold coffee"]],
+        times: ["after closing time", "during the snowstorm", "before the auction"],
+        places: [["worked", "inside the quiet basement studio"], ["sat", "at the long oak table"], ["stood", "beneath the dusty skylight"]] },
+      { apps: ["an amateur astronomer", "the observatory's night guide"],
+        actions: ["adjusted the brass telescope", "charted the distant stars", "spotted a falling meteor", "sketched the moon's craters"],
+        parts: [["tracked the rising moon", "tracking the rising moon"], ["wrapped a scarf against the cold", "wrapping a scarf against the cold"], ["sipped hot cocoa", "sipping hot cocoa"]],
+        times: ["after sunset", "during the meteor shower", "at midnight"],
+        places: [["stood", "above the city rooftops"], ["sat", "on the observatory deck"], ["waited", "in the open field"]] },
+      { apps: ["a rooftop beekeeper", "the city's only honey farmer"],
+        actions: ["harvested the golden honeycombs", "inspected the buzzing hives", "replaced a broken frame", "counted the sleepy drones"],
+        parts: [["wore a protective mesh veil", "wearing a protective mesh veil"], ["waved a smoking canister", "waving a smoking canister"], ["hummed to the bees", "humming to the bees"]],
+        times: ["in early spring", "after the rain", "at noon"],
+        places: [["moved", "behind the wooden hives"], ["knelt", "beside the flower boxes"], ["stood", "on the sunny rooftop"]] },
+      { apps: ["the night-train conductor", "a veteran railroad worker"],
+        actions: ["sorted the express mail", "punched the passengers' tickets", "inspected the coupling chains", "announced the next station"],
+        parts: [["stamped each canvas parcel", "stamping each canvas parcel"], ["jingled a ring of keys", "jingling a ring of keys"], ["swayed with the rocking train", "swaying with the rocking train"]],
+        times: ["before sunrise", "during the long journey", "after the last stop"],
+        places: [["worked", "inside the rattling caboose"], ["stood", "on the narrow platform"], ["walked", "through the crowded aisle"]] },
+      { apps: ["the station's lead meteorologist", "a storm chaser from Kansas"],
+        actions: ["calibrated the weather sensors", "launched a weather balloon", "studied the swirling radar", "warned the harbor patrol"],
+        parts: [["recorded the dropping pressure", "recording the dropping pressure"], ["shouted over the wind", "shouting over the wind"], ["clutched a soggy notebook", "clutching a soggy notebook"]],
+        times: ["during the storm", "before the hurricane", "after the thunder"],
+        places: [["stood", "along the windswept pier"], ["huddled", "inside the weather station"], ["waited", "near the harbor wall"]] },
+      { apps: ["a wildlife illustrator", "the park's youngest ranger"],
+        actions: ["sketched the migrating herons", "painted the swaying cattails", "traced the outline of a turtle", "counted the nesting egrets"],
+        parts: [["balanced a watercolor pad", "balancing a watercolor pad"], ["held a stubby pencil", "holding a stubby pencil"], ["ignored the buzzing mosquitoes", "ignoring the buzzing mosquitoes"]],
+        times: ["at dusk", "after breakfast", "during the spring migration"],
+        places: [["sat", "beneath the willow branches"], ["crouched", "beside the muddy pond"], ["waited", "behind a fallen log"]] },
+      { apps: ["a ninth-grade robotics captain", "the team's chief programmer"],
+        actions: ["tested the brass lever", "rewired the robot's arm", "tightened the loose bolts", "uploaded the new code"],
+        parts: [["hummed a steady rhythm", "humming a steady rhythm"], ["chewed a pencil eraser", "chewing a pencil eraser"], ["muttered numbers", "muttering numbers"]],
+        times: ["during lunch", "after school", "before the competition"],
+        places: [["worked", "inside the cluttered lab"], ["sat", "at the back workbench"], ["knelt", "beneath the practice table"]] },
+      { apps: ["the food truck's head cook", "a former restaurant critic"],
+        actions: ["flipped the sizzling burgers", "chopped a pile of onions", "seasoned the black beans", "handed out the orders"],
+        parts: [["tapped a wooden spoon", "tapping a wooden spoon"], ["sang along to the radio", "singing along to the radio"], ["dodged the splattering grease", "dodging the splattering grease"]],
+        times: ["at lunchtime", "during the street festival", "after the late show"],
+        places: [["worked", "inside the cramped truck"], ["stood", "behind the steaming grill"], ["waited", "beside the order window"]] },
+      { apps: ["the conservatory caretaker", "a retired botany teacher"],
+        actions: ["misted the rare orchids", "pruned the lemon tree", "repotted the cactus seedlings", "watered the hanging ferns"],
+        parts: [["hummed a quiet tune", "humming a quiet tune"], ["carried a dented watering can", "carrying a dented watering can"], ["checked a tiny thermometer", "checking a tiny thermometer"]],
+        times: ["before noon", "after the first frost", "during the summer drought"],
+        places: [["stood", "inside the misty greenhouse"], ["knelt", "beside the raised beds"], ["worked", "under the glass dome"]] },
+      { apps: ["a young archivist", "the town historian"],
+        actions: ["inspected the dusty map", "unrolled the brittle scroll", "catalogued the old letters", "dated the faded photographs"],
+        parts: [["held a brass lantern", "holding a brass lantern"], ["wore white cotton gloves", "wearing white cotton gloves"], ["whispered each name aloud", "whispering each name aloud"]],
+        times: ["during the power outage", "before the grand opening", "on a rainy Tuesday"],
+        places: [["crouched", "beneath the library floorboards"], ["sat", "inside the records vault"], ["stood", "beside the iron cabinet"]] },
+      { apps: ["the rink's newest coach", "a former Olympic skater"],
+        actions: ["laced the rental skates", "smoothed the scratched ice", "demonstrated a perfect spin", "timed the young skaters"],
+        parts: [["blew a silver whistle", "blowing a silver whistle"], ["clapped to the music", "clapping to the music"], ["glided backward", "gliding backward"]],
+        times: ["before the morning lessons", "after the hockey game", "during the winter carnival"],
+        places: [["stood", "at the center of the rink"], ["waited", "beside the penalty box"], ["skated", "along the frozen boards"]] },
+      { apps: ["an experienced mountain guide", "the leader of the rescue team"],
+        actions: ["tied the climbing ropes", "checked the frozen anchors", "studied the trail map", "pointed out the summit"],
+        parts: [["adjusted a heavy backpack", "adjusting a heavy backpack"], ["breathed the thin air", "breathing the thin air"], ["tapped the ice with an axe", "tapping the ice with an axe"]],
+        times: ["before dawn", "during the blizzard", "after the long climb"],
+        places: [["stood", "on the rocky ledge"], ["waited", "below the glacier"], ["crouched", "behind a boulder"]] },
+      { apps: ["the orchestra's first-chair soloist", "a nervous young cellist"],
+        actions: ["tuned the old cello", "reviewed the final movement", "rosined the bow", "practiced the difficult scales"],
+        parts: [["tapped a steady beat", "tapping a steady beat"], ["closed both eyes", "closing both eyes"], ["ignored the noisy audience", "ignoring the noisy audience"]],
+        times: ["before the concert", "during the intermission", "after the dress rehearsal"],
+        places: [["sat", "behind the velvet curtain"], ["waited", "in the empty hallway"], ["stood", "beside the grand piano"]] },
+      { apps: ["the most feared captain on the seven seas", "a one-eyed buccaneer", "the ship's sharp-tongued navigator"],
+        actions: ["buried the stolen treasure", "raised the black flag", "fired the rusty cannon", "studied the faded treasure map", "swabbed the slippery deck"],
+        parts: [["clutched a brass spyglass", "clutching a brass spyglass"], ["sang a rowdy sea song", "singing a rowdy sea song"], ["dodged a swinging rope", "dodging a swinging rope"], ["fed crackers to a parrot", "feeding crackers to a parrot"]],
+        times: ["at high tide", "during the hurricane", "before the mutiny", "after the battle"],
+        places: [["stood", "on the creaking deck"], ["crouched", "inside the captain's cabin"], ["waited", "beneath the crow's nest"], ["paced", "along the sandy beach"]] },
+      { apps: ["a famously calm yoga teacher", "the studio's most flexible instructor", "a former stunt double"],
+        actions: ["unrolled the purple mat", "lit a lavender candle", "demonstrated the tree pose", "rang a tiny brass bell", "adjusted a student's wobbly elbow"],
+        parts: [["breathed slowly through the nose", "breathing slowly through the nose"], ["balanced on one foot", "balancing on one foot"], ["smiled serenely", "smiling serenely"], ["hummed a long low note", "humming a long low note"]],
+        times: ["at sunrise", "during the thunderstorm", "before the first class", "after the power outage"],
+        places: [["sat", "on the rooftop deck"], ["knelt", "beside the koi pond"], ["stood", "in the mirrored studio"], ["waited", "under the paper lanterns"]] },
+      { apps: ["a stainless-steel pizza robot", "the city's first robot chef", "a malfunctioning kitchen android"],
+        actions: ["tossed the spinning dough", "calculated the perfect cheese ratio", "sliced the pepperoni with lasers", "beeped at the hungry customers", "rebooted the brick oven"],
+        parts: [["whirred loudly", "whirring loudly"], ["flashed a blue light", "flashing a blue light"], ["spun three metal arms", "spinning three metal arms"], ["recited pizza facts", "reciting pizza facts"]],
+        times: ["at lunchtime", "during the dinner rush", "after the software update", "before opening time"],
+        places: [["rolled", "behind the steel counter"], ["stood", "inside the smoky kitchen"], ["hovered", "above the delivery van"], ["waited", "beside the giant oven"]] },
+      { apps: ["a third-generation avocado farmer", "the valley's guacamole champion", "a stubborn orchard owner"],
+        actions: ["pruned the tallest trees", "tested the ripest avocados", "repaired the irrigation pipes", "loaded the wooden crates", "chased a hungry raccoon"],
+        parts: [["wore a floppy straw hat", "wearing a floppy straw hat"], ["whistled at the crows", "whistling at the crows"], ["wiped sweat from a sunburned forehead", "wiping sweat from a sunburned forehead"], ["carried a battered ladder", "carrying a battered ladder"]],
+        times: ["at dawn", "during the heat wave", "before the harvest", "after the first rain"],
+        places: [["climbed", "into the leafy branches"], ["knelt", "between the long rows"], ["stood", "on the dusty hillside"], ["rested", "beneath the old windmill"]] },
+      { apps: ["a moody Beat poet", "the coffeehouse's loudest bard", "a jazz-obsessed writer"],
+        actions: ["snapped both fingers", "scribbled a wild new poem", "banged on a bongo drum", "stared at the ceiling fan", "recited a poem about traffic"],
+        parts: [["wore dark sunglasses indoors", "wearing dark sunglasses indoors"], ["sipped bitter espresso", "sipping bitter espresso"], ["tapped a jittery rhythm", "tapping a jittery rhythm"], ["sighed dramatically", "sighing dramatically"]],
+        times: ["after midnight", "during the open mic", "before the morning light", "on a rainy Thursday"],
+        places: [["sat", "in the smoky coffeehouse"], ["stood", "on the wobbly stage"], ["slouched", "beside the cracked window"], ["waited", "under the flickering streetlight"]] },
+      { apps: ["a world-weary private detective", "the city's sharpest investigator", "a retired police inspector"],
+        actions: ["examined the muddy footprints", "dusted the doorknob for fingerprints", "questioned the nervous butler", "solved the baffling case", "photographed the broken lock"],
+        parts: [["chewed an unlit pipe", "chewing an unlit pipe"], ["squinted through a magnifying glass", "squinting through a magnifying glass"], ["muttered a list of suspects", "muttering a list of suspects"], ["flipped through a notebook", "flipping through a notebook"]],
+        times: ["after midnight", "during the thunderstorm", "before breakfast", "on a foggy evening"],
+        places: [["crouched", "beside the shattered vase"], ["stood", "in the dim library"], ["waited", "outside the locked study"], ["paced", "across the marble hall"]] },
+      { apps: ["a world-famous soprano", "the opera house's newest star", "a nervous understudy"],
+        actions: ["warmed up the high notes", "hit a glass-shattering note", "bowed to the cheering crowd", "practiced the final aria", "adjusted the feathered headdress"],
+        parts: [["clutched a bouquet of roses", "clutching a bouquet of roses"], ["fanned a flushed face", "fanning a flushed face"], ["trembled with stage fright", "trembling with stage fright"], ["sipped warm honey water", "sipping warm honey water"]],
+        times: ["before the overture", "during the second act", "after the standing ovation", "on opening night"],
+        places: [["stood", "behind the velvet curtain"], ["waited", "in the cramped dressing room"], ["posed", "beneath the crystal chandelier"], ["paced", "across the empty stage"]] },
+      { apps: ["an alien influencer from Neptune", "the galaxy's most-followed creator", "a three-eyed visitor with a ring light"],
+        actions: ["filmed a dance tutorial", "livestreamed the sunset", "reviewed a bag of potato chips", "replied to a thousand comments", "posted a blurry selfie"],
+        parts: [["waved all six tentacles", "waving all six tentacles"], ["glowed a bright shade of green", "glowing a bright shade of green"], ["floated gently", "floating gently"], ["counted the new followers", "counting the new followers"]],
+        times: ["after landing on Earth", "during the eclipse", "at the stroke of midnight", "in the middle of the night"],
+        places: [["hovered", "above the shopping mall"], ["stood", "inside a crop circle"], ["floated", "near the city fountain"], ["perched", "on top of the water tower"]] },
+      { apps: ["the town's pushiest real estate agent", "a cheerful house flipper", "the top seller in the county"],
+        actions: ["unlocked the haunted mansion", "staged the empty living room", "pointed out the original fireplace", "hammered a For Sale sign", "praised the tiny closet"],
+        parts: [["flashed a bright smile", "flashing a bright smile"], ["jingled a ring of keys", "jingling a ring of keys"], ["handed out business cards", "handing out business cards"], ["talked nonstop", "talking nonstop"]],
+        times: ["during the open house", "before the bidding war", "after the inspection", "on a sunny Saturday"],
+        places: [["stood", "on the front porch"], ["waited", "beside the rusty mailbox"], ["posed", "in the gleaming kitchen"], ["paced", "across the overgrown lawn"]] },
+      { apps: ["a ten-month-old genius", "the world's youngest physicist", "a toddler with a chess rating"],
+        actions: ["solved the impossible equation", "stacked the alphabet blocks", "corrected the professor's math", "built a tiny rocket", "translated an ancient scroll"],
+        parts: [["sucked on a pacifier", "sucking on a pacifier"], ["drooled on the chalkboard", "drooling on the chalkboard"], ["babbled in Latin", "babbling in Latin"], ["clutched a stuffed giraffe", "clutching a stuffed giraffe"]],
+        times: ["before naptime", "during snack time", "after the morning bottle", "at bedtime"],
+        places: [["sat", "in the high chair"], ["crawled", "across the laboratory floor"], ["waited", "inside the playpen"], ["stood", "on a pile of encyclopedias"]] },
+      { apps: ["a red-bearded Viking chieftain", "the fiercest shield maiden in the village", "a seasick Norse explorer"],
+        actions: ["rowed the long dragon ship", "sharpened the iron axe", "carved runes into a stone", "feasted on roasted boar", "spotted a distant coastline"],
+        parts: [["roared a battle cry", "roaring a battle cry"], ["gripped a painted shield", "gripping a painted shield"], ["stomped through the snow", "stomping through the snow"], ["drank from a horn cup", "drinking from a horn cup"]],
+        times: ["at dawn", "during the long winter", "after the great storm", "before the raid"],
+        places: [["stood", "at the bow of the ship"], ["waited", "beside the roaring fire"], ["knelt", "on the frozen shore"], ["marched", "through the misty fjord"]] },
+      { apps: ["an eccentric cheese inventor", "the country's boldest cheesemaker", "a former chemistry teacher"],
+        actions: ["invented a glow-in-the-dark cheddar", "stirred the bubbling curds", "sniffed the moldy wheels", "flipped the giant wheel of brie", "labeled the experimental samples"],
+        parts: [["wore a stained lab coat", "wearing a stained lab coat"], ["hummed an accordion tune", "humming an accordion tune"], ["scribbled notes on a clipboard", "scribbling notes on a clipboard"], ["nibbled a cracker", "nibbling a cracker"]],
+        times: ["before the cheese festival", "during the power failure", "after the explosion", "at midnight"],
+        places: [["worked", "in the damp cellar"], ["stood", "beside the copper vat"], ["crouched", "beneath the aging shelves"], ["waited", "inside the cold storage room"]] },
+      { apps: ["an elegant tango instructor", "a retired ballroom champion", "the dance hall's strictest teacher"],
+        actions: ["dipped a surprised partner", "demonstrated the dramatic turn", "counted the beats aloud", "corrected the beginners' posture", "stomped a silver heel"],
+        parts: [["held a red rose between the teeth", "holding a red rose between the teeth"], ["clapped sharply", "clapping sharply"], ["swirled a long skirt", "swirling a long skirt"], ["glared at the clumsy students", "glaring at the clumsy students"]],
+        times: ["after sunset", "during the festival", "before the competition", "on a steamy Friday night"],
+        places: [["stood", "in the center of the ballroom"], ["waited", "beside the old piano"], ["glided", "across the polished floor"], ["posed", "under the spinning disco ball"]] },
+      { apps: ["an Olympic breakdancer", "the crew's youngest b-girl", "a gold medal hopeful"],
+        actions: ["landed a perfect headspin", "froze in a one-handed handstand", "stretched the sore hamstrings", "studied the rival crew", "practiced the windmill"],
+        parts: [["wore a backward cap", "wearing a backward cap"], ["bobbed to the beat", "bobbing to the beat"], ["grinned at the judges", "grinning at the judges"], ["spun on one elbow", "spinning on one elbow"]],
+        times: ["before the final round", "during the qualifying battle", "after the warm-up", "at the closing ceremony"],
+        places: [["stood", "at the edge of the circle"], ["waited", "behind the giant speakers"], ["spun", "across the cardboard floor"], ["warmed up", "in the empty arena"]] },
+      { apps: ["a world-class jewel thief", "the most wanted cat burglar in Paris", "a master of disguise"],
+        actions: ["cracked the steel safe", "swiped the glittering diamond", "dodged the laser alarms", "replaced the ruby with a fake", "slipped through the air vent"],
+        parts: [["wore black velvet gloves", "wearing black velvet gloves"], ["held a tiny flashlight", "holding a tiny flashlight"], ["tiptoed silently", "tiptoeing silently"], ["whistled a smug tune", "whistling a smug tune"]],
+        times: ["after midnight", "during the gala", "before the shift change", "at the stroke of midnight"],
+        places: [["dangled", "above the museum floor"], ["crouched", "behind the marble statue"], ["waited", "on the dark rooftop"], ["hid", "inside the giant vase"]] },
+      { name: "Batman",
+        apps: ["the caped crusader of Gotham", "a billionaire in a bat suit", "the city's silent protector"],
+        actions: ["tracked the escaped villain", "flipped on the bat signal", "outsmarted the riddling criminal", "rescued the trapped hostages", "swung between the skyscrapers"],
+        parts: [["swirled a long black cape", "swirling a long black cape"], ["growled a warning", "growling a warning"], ["fired a grappling hook", "firing a grappling hook"], ["scanned the dark streets", "scanning the dark streets"]],
+        times: ["after midnight", "during the blackout", "before dawn", "on a moonless night"],
+        places: [["crouched", "on the stone gargoyle"], ["waited", "inside the secret cave"], ["stood", "above the rainy alley"], ["lurked", "behind the abandoned warehouse"]] },
+      { apps: ["a fearless whale rider", "the youngest member of the ocean patrol", "a marine biologist in a silver wetsuit"],
+        actions: ["steered the humpback whale", "dove beneath the waves", "waved at the passing fishing boats", "untangled a fishing net", "followed the migrating pod"],
+        parts: [["gripped a barnacle-covered fin", "gripping a barnacle-covered fin"], ["laughed at the spray", "laughing at the spray"], ["sang to the whale", "singing to the whale"], ["held a waterproof camera", "holding a waterproof camera"]],
+        times: ["at sunrise", "during the storm", "after the long migration", "at high tide"],
+        places: [["balanced", "on the whale's broad back"], ["floated", "near the coral reef"], ["waited", "beside the rocky island"], ["swam", "through the kelp forest"]] },
+      { apps: ["a scorched dragon tamer", "the kingdom's bravest beast keeper", "an apprentice wizard"],
+        actions: ["polished the dragon's scales", "fed roasted goats to the hatchlings", "bandaged a burned wing", "taught the dragon a new trick", "cleaned the smoky stable"],
+        parts: [["dodged a puff of fire", "dodging a puff of fire"], ["wore fireproof boots", "wearing fireproof boots"], ["whistled a lullaby", "whistling a lullaby"], ["carried a bucket of water", "carrying a bucket of water"]],
+        times: ["at dawn", "during the solar eclipse", "after the royal feast", "before the tournament"],
+        places: [["stood", "inside the stone tower"], ["knelt", "beside the glowing eggs"], ["waited", "at the mouth of the cave"], ["climbed", "onto the dragon's neck"]] },
+      { apps: ["a rookie astronaut", "the mission's chief engineer", "a former fighter pilot"],
+        actions: ["repaired the solar panel", "ate freeze-dried ice cream", "radioed mission control", "planted a flag on the moon", "photographed a distant comet"],
+        parts: [["clutched a wrench", "clutching a wrench"], ["hummed a pop song", "humming a pop song"], ["gazed at the blue planet", "gazing at the blue planet"], ["counted down from ten", "counting down from ten"]],
+        times: ["after liftoff", "during the spacewalk", "before reentry", "in the final minutes"],
+        places: [["floated", "outside the space station"], ["waited", "in the cramped capsule"], ["stood", "on the dusty crater"], ["drifted", "above the Pacific Ocean"]] },
+      { apps: ["a temperamental fashion designer", "the runway's hottest new talent", "a former costume maker"],
+        actions: ["pinned the silk hem", "sketched a ridiculous hat", "dyed the fabric bright orange", "scolded the sleepy models", "sewed a thousand sequins"],
+        parts: [["held pins between the lips", "holding pins between the lips"], ["waved a measuring tape", "waving a measuring tape"], ["sipped sparkling water", "sipping sparkling water"], ["tapped a pointy boot", "tapping a pointy boot"]],
+        times: ["before the fashion show", "during fashion week", "after the disastrous fitting", "at the last minute"],
+        places: [["stood", "behind the runway curtain"], ["knelt", "beside the dress form"], ["waited", "in the chaotic studio"], ["paced", "along the crowded runway"]] },
+      { apps: ["the zoo's head keeper", "a nervous new intern", "a former circus acrobat"],
+        actions: ["fed the hungry penguins", "weighed the baby elephant", "scrubbed the hippo pool", "chased an escaped monkey", "brushed the giraffe's neck"],
+        parts: [["carried a bucket of fish", "carrying a bucket of fish"], ["wore rubber boots", "wearing rubber boots"], ["laughed at the otters", "laughing at the otters"], ["dodged a flying banana", "dodging a flying banana"]],
+        times: ["at feeding time", "before opening hour", "during the heat wave", "after the thunderstorm"],
+        places: [["stood", "inside the reptile house"], ["crouched", "behind the bamboo fence"], ["waited", "beside the lion enclosure"], ["climbed", "onto the feeding platform"]] },
+      { apps: ["a clumsy young knight", "the king's most loyal champion", "a squire with big dreams"],
+        actions: ["polished the dented armor", "saddled the white horse", "practiced with the wooden sword", "bowed before the queen", "rescued a stranded kitten"],
+        parts: [["clanked noisily", "clanking noisily"], ["raised a heavy lance", "raising a heavy lance"], ["tripped over a cape", "tripping over a cape"], ["hummed a ballad", "humming a ballad"]],
+        times: ["at the royal tournament", "during the siege", "before the joust", "after the feast"],
+        places: [["stood", "inside the castle gate"], ["knelt", "beside the moat"], ["waited", "in the great hall"], ["galloped", "across the green meadow"]] },
+      { apps: ["a wild-haired scientist", "the lab's most dangerous inventor", "a former science fair champion"],
+        actions: ["mixed the fizzing potions", "flipped the giant lever", "built a robotic hamster", "measured the glowing liquid", "revived the wilted plant"],
+        parts: [["cackled loudly", "cackling loudly"], ["adjusted thick goggles", "adjusting thick goggles"], ["wore singed gloves", "wearing singed gloves"], ["scribbled equations", "scribbling equations"]],
+        times: ["during the lightning storm", "after midnight", "before the inspection", "at noon"],
+        places: [["stood", "in the secret laboratory"], ["crouched", "behind the sparking machine"], ["waited", "beneath the giant coil"], ["paced", "across the cluttered basement"]] },
+      { apps: ["a skeptical ghost hunter", "the host of a spooky podcast", "a retired history teacher"],
+        actions: ["recorded the eerie whispers", "set up the motion sensors", "followed the cold breeze", "photographed a floating orb", "interviewed the creepy groundskeeper"],
+        parts: [["clutched a flickering flashlight", "clutching a flickering flashlight"], ["shivered nervously", "shivering nervously"], ["whispered into a microphone", "whispering into a microphone"], ["checked an old compass", "checking an old compass"]],
+        times: ["at the witching hour", "during the full moon", "after midnight", "on Halloween night"],
+        places: [["crept", "through the abandoned mansion"], ["stood", "on the creaky staircase"], ["waited", "inside the dusty attic"], ["crouched", "beside the old grave"]] },
+      { apps: ["a meticulous sushi chef", "the restaurant's head chef", "a former fisherman"],
+        actions: ["sharpened the long knife", "rolled the perfect maki", "sliced the fresh tuna", "rinsed the sticky rice", "bowed to the guests"],
+        parts: [["wore a white headband", "wearing a white headband"], ["hummed a folk tune", "humming a folk tune"], ["moved with precision", "moving with precision"], ["squinted at the fish", "squinting at the fish"]],
+        times: ["before the dinner service", "at lunchtime", "during the food critic's visit", "after the fish market"],
+        places: [["stood", "behind the wooden counter"], ["worked", "inside the narrow kitchen"], ["waited", "beside the fish tank"], ["knelt", "by the rice cooker"]] },
+      { apps: ["a fearless rock climber", "the gym's best boulderer", "a former gymnast"],
+        actions: ["chalked both hands", "clipped the safety rope", "reached the jagged summit", "checked the harness", "coiled the dusty rope"],
+        parts: [["breathed hard", "breathing hard"], ["gripped a tiny crack", "gripping a tiny crack"], ["shouted to the belayer", "shouting to the belayer"], ["dangled one leg", "dangling one leg"]],
+        times: ["at sunrise", "during the windstorm", "after the long hike", "before the rain"],
+        places: [["clung", "against the granite wall"], ["stood", "at the base of the cliff"], ["waited", "on the rocky ledge"], ["hung", "below the overhang"]] },
+      { apps: ["the circus's booming ringmaster", "a former lion tamer", "the youngest clown in the troupe"],
+        actions: ["cracked the long whip", "introduced the flying acrobats", "juggled flaming torches", "tamed the grumpy tiger", "sold popcorn to the crowd"],
+        parts: [["twirled a curly mustache", "twirling a curly mustache"], ["tipped a tall red hat", "tipping a tall red hat"], ["shouted into a megaphone", "shouting into a megaphone"], ["rode a unicycle", "riding a unicycle"]],
+        times: ["before the big show", "during the intermission", "after the final bow", "on opening night"],
+        places: [["stood", "in the center ring"], ["waited", "behind the striped tent"], ["balanced", "on the high wire"], ["paced", "beside the lion cage"]] },
+      { apps: ["a sun-bleached surfer", "the beach's best lifeguard", "a former skateboarder"],
+        actions: ["waxed the long board", "paddled past the breakers", "caught a massive wave", "wiped out spectacularly", "rescued a struggling swimmer"],
+        parts: [["shook salty water from the hair", "shaking salty water from the hair"], ["squinted at the horizon", "squinting at the horizon"], ["whooped with joy", "whooping with joy"], ["carried a dented surfboard", "carrying a dented surfboard"]],
+        times: ["at dawn", "during the storm swell", "after the shark sighting", "at low tide"],
+        places: [["stood", "on the wet sand"], ["waited", "beyond the reef"], ["sat", "on the lifeguard tower"], ["floated", "near the rocky point"]] },
+      { apps: ["a famously grumpy food critic", "the newspaper's restaurant reviewer", "a former pastry chef"],
+        actions: ["tasted the lumpy soup", "sniffed the expensive wine", "wrote a scathing review", "sent back the cold fries", "praised the chocolate cake"],
+        parts: [["raised one eyebrow", "raising one eyebrow"], ["dabbed a napkin", "dabbing a napkin"], ["took tiny bites", "taking tiny bites"], ["scribbled in a notebook", "scribbling in a notebook"]],
+        times: ["during the grand opening", "after the main course", "before dessert", "on a busy Saturday"],
+        places: [["sat", "at the corner table"], ["waited", "near the kitchen door"], ["lounged", "beside the fancy fountain"], ["stood", "in the crowded lobby"]] },
+      { apps: ["a determined marathon runner", "the race's oldest competitor", "a former track star"],
+        actions: ["tied the lucky shoelaces", "grabbed a cup of water", "sprinted the final mile", "crossed the finish line", "stretched the aching calves"],
+        parts: [["panted heavily", "panting heavily"], ["waved to the crowd", "waving to the crowd"], ["wore a sweaty headband", "wearing a sweaty headband"], ["checked a glowing watch", "checking a glowing watch"]],
+        times: ["at mile twenty", "during the downpour", "after the starting gun", "before sunrise"],
+        places: [["jogged", "along the river path"], ["stood", "at the starting line"], ["waited", "beside the water table"], ["ran", "through the cheering crowd"]] },
+      { apps: ["a librarian with a secret past", "the library's fiercest shusher", "a retired spy"],
+        actions: ["stamped the overdue books", "shushed the noisy students", "decoded a hidden message", "reshelved the encyclopedias", "discovered a trapdoor"],
+        parts: [["adjusted horn-rimmed glasses", "adjusting horn-rimmed glasses"], ["pushed a squeaky cart", "pushing a squeaky cart"], ["raised one finger", "raising one finger"], ["read a mystery novel", "reading a mystery novel"]],
+        times: ["after closing time", "during the book fair", "before the inspection", "on a quiet Tuesday"],
+        places: [["stood", "behind the circulation desk"], ["crouched", "between the tall shelves"], ["waited", "in the rare books room"], ["sat", "beneath the reading lamp"]] },
+      { apps: ["a seventy-year-old skateboarder", "the skate park's oldest regular", "a retired librarian"],
+        actions: ["landed a perfect kickflip", "ollied over the trash can", "fixed a squeaky wheel", "taught the kids a new trick", "grinded down the rail"],
+        parts: [["wore a polka-dot helmet", "wearing a polka-dot helmet"], ["cackled with delight", "cackling with delight"], ["adjusted thick bifocals", "adjusting thick bifocals"], ["knitted a scarf", "knitting a scarf"]],
+        times: ["after bingo night", "during the skate contest", "before lunch", "on a breezy Sunday"],
+        places: [["stood", "at the top of the ramp"], ["waited", "beside the half-pipe"], ["rolled", "across the parking lot"], ["rested", "on a graffiti bench"]] },
+      { apps: ["a daring volcanologist", "the island's only lava expert", "a former firefighter"],
+        actions: ["collected the lava samples", "measured the rising gas", "photographed the glowing crater", "planted a seismic sensor", "warned the nearby village"],
+        parts: [["wore a silver heat suit", "wearing a silver heat suit"], ["coughed through the smoke", "coughing through the smoke"], ["checked a beeping monitor", "checking a beeping monitor"], ["sweated under a helmet", "sweating under a helmet"]],
+        times: ["before the eruption", "during the earthquake", "after the ash cloud", "at dawn"],
+        places: [["stood", "at the edge of the crater"], ["knelt", "beside the steaming vent"], ["waited", "inside the research hut"], ["hiked", "across the black rocks"]] },
+      { apps: ["a curious mermaid", "the reef's royal singer", "a runaway sea princess"],
+        actions: ["collected shiny bottle caps", "combed the tangled seaweed", "rescued a lost sailor", "traded pearls with a crab", "serenaded the passing ships"],
+        parts: [["flicked a shimmering tail", "flicking a shimmering tail"], ["blew bubbles", "blowing bubbles"], ["admired a broken mirror", "admiring a broken mirror"], ["hummed an ancient song", "humming an ancient song"]],
+        times: ["at moonrise", "during the storm", "after the shipwreck", "before high tide"],
+        places: [["perched", "on a mossy rock"], ["swam", "through the sunken ship"], ["waited", "beneath the pier"], ["rested", "inside a giant clam"]] },
+      { apps: ["a game show host with perfect teeth", "the network's most famous quizmaster", "a former weather forecaster"],
+        actions: ["spun the giant wheel", "revealed the grand prize", "read the final question", "hugged the screaming winner", "fixed the flashing buzzer"],
+        parts: [["held a shiny microphone", "holding a shiny microphone"], ["winked at the camera", "winking at the camera"], ["straightened a sparkly tie", "straightening a sparkly tie"], ["laughed too loudly", "laughing too loudly"]],
+        times: ["during the commercial break", "before the lightning round", "after the tiebreaker", "on live television"],
+        places: [["stood", "beside the glowing scoreboard"], ["waited", "behind the sliding doors"], ["strutted", "across the shiny stage"], ["sat", "in the makeup chair"]] },
+      { apps: ["a silent ninja", "the dojo's most mysterious student", "a master of stealth"],
+        actions: ["scaled the palace wall", "threw a smoke bomb", "bowed to the old master", "sliced a falling leaf", "vanished into the shadows"],
+        parts: [["held a bamboo staff", "holding a bamboo staff"], ["moved without a sound", "moving without a sound"], ["balanced on one toe", "balancing on one toe"], ["breathed silently", "breathing silently"]],
+        times: ["at midnight", "during the festival", "before the full moon", "after the training session"],
+        places: [["crouched", "on the temple roof"], ["waited", "behind the paper screen"], ["stood", "in the moonlit garden"], ["hid", "beneath the wooden bridge"]] },
+      { apps: ["the neighborhood's busiest dog walker", "a former marathon runner", "a teenager with ten leashes"],
+        actions: ["untangled the twisted leashes", "chased a runaway poodle", "handed out bacon treats", "scooped up the mess", "broke up a squirrel chase"],
+        parts: [["juggled six leashes", "juggling six leashes"], ["whistled for the beagle", "whistling for the beagle"], ["wore muddy sneakers", "wearing muddy sneakers"], ["laughed at the puppies", "laughing at the puppies"]],
+        times: ["at dawn", "during the downpour", "after school", "on a windy morning"],
+        places: [["walked", "through the crowded park"], ["stood", "beside the fire hydrant"], ["waited", "outside the coffee shop"], ["jogged", "along the muddy trail"]] },
+      { apps: ["a professional sandcastle builder", "the beach contest's defending champion", "a retired architect"],
+        actions: ["carved the tallest tower", "dug a sparkling moat", "shaped a dragon from sand", "patted down the walls", "defended the castle from the waves"],
+        parts: [["wore a giant sun hat", "wearing a giant sun hat"], ["sprinkled water carefully", "sprinkling water carefully"], ["shooed away the seagulls", "shooing away the seagulls"], ["measured with a ruler", "measuring with a ruler"]],
+        times: ["at low tide", "during the competition", "before the judging", "after lunch"],
+        places: [["knelt", "in the wet sand"], ["stood", "beside the lifeguard station"], ["waited", "under a striped umbrella"], ["crouched", "near the crashing surf"]] },
+      { apps: ["a confused time traveler", "an inventor from the year 3000", "the museum's strangest visitor"],
+        actions: ["repaired the sparking time machine", "warned the startled crowd", "bought a newspaper from 1920", "dodged a charging dinosaur", "fixed the broken clock"],
+        parts: [["checked a glowing wristwatch", "checking a glowing wristwatch"], ["muttered about paradoxes", "muttering about paradoxes"], ["wore a silver jumpsuit", "wearing a silver jumpsuit"], ["clutched a map of the future", "clutching a map of the future"]],
+        times: ["in the year 1850", "during the Renaissance", "after the big bang", "at the end of time"],
+        places: [["appeared", "in the town square"], ["stood", "beside the ancient pyramid"], ["waited", "inside a phone booth"], ["landed", "on the castle roof"]] },
+      { apps: ["the national spelling bee champion", "a twelve-year-old word nerd", "the school's quietest student"],
+        actions: ["spelled the impossible word", "asked for the definition", "wiped sweaty palms", "stared down the judges", "won the golden trophy"],
+        parts: [["traced letters in the air", "tracing letters in the air"], ["bit a fingernail", "biting a fingernail"], ["whispered each letter", "whispering each letter"], ["clutched a lucky pencil", "clutching a lucky pencil"]],
+        times: ["during the final round", "before the buzzer", "after the tiebreaker", "on live television"],
+        places: [["stood", "at the microphone"], ["waited", "in the crowded auditorium"], ["sat", "on the folding chair"], ["paced", "behind the curtain"]] },
+      { apps: ["a dusty rodeo cowboy", "the ranch's best horse trainer", "a former bull rider"],
+        actions: ["lassoed the runaway calf", "saddled the wild stallion", "brewed coffee over the campfire", "mended the broken fence", "rode the bucking bronco"],
+        parts: [["tipped a battered hat", "tipping a battered hat"], ["chewed a piece of straw", "chewing a piece of straw"], ["hummed a lonesome tune", "humming a lonesome tune"], ["jangled silver spurs", "jangling silver spurs"]],
+        times: ["at sundown", "during the dust storm", "before the cattle drive", "after the rodeo"],
+        places: [["stood", "beside the wooden corral"], ["waited", "outside the old saloon"], ["rode", "across the open prairie"], ["sat", "near the crackling campfire"]] },
+      { apps: ["a superhero with pigeon powers", "the city's least famous hero", "a part-time barista"],
+        actions: ["stopped the runaway bus", "rescued a cat from a tree", "foiled the bank robbery", "summoned a flock of pigeons", "delivered a secret message"],
+        parts: [["wore a crooked mask", "wearing a crooked mask"], ["flapped a homemade cape", "flapping a homemade cape"], ["scattered birdseed", "scattering birdseed"], ["cooed softly", "cooing softly"]],
+        times: ["during rush hour", "after the robbery", "at high noon", "before the parade"],
+        places: [["perched", "on the clock tower"], ["stood", "in the city square"], ["swooped", "over the crowded street"], ["waited", "beside the statue"]] },
+      { apps: ["a champion lumberjack", "the forest's strongest logger", "a poetry-loving woodsman"],
+        actions: ["chopped the giant oak", "flipped a stack of pancakes", "rolled the heavy logs", "sharpened the double-sided axe", "fixed the creaky cabin door"],
+        parts: [["wore a red flannel shirt", "wearing a red flannel shirt"], ["sang a hearty song", "singing a hearty song"], ["stroked a bushy beard", "stroking a bushy beard"], ["sipped maple syrup", "sipping maple syrup"]],
+        times: ["at first light", "during the logging contest", "after the blizzard", "before breakfast"],
+        places: [["stood", "in the snowy clearing"], ["waited", "beside the frozen river"], ["worked", "inside the log cabin"], ["climbed", "up the towering pine"]] },
+      { apps: ["a fearless stunt double", "the studio's bravest daredevil", "a former circus performer"],
+        actions: ["leaped from the burning building", "crashed the motorcycle on purpose", "rehearsed the sword fight", "jumped onto the speeding train", "tumbled down the fake stairs"],
+        parts: [["wore a padded suit", "wearing a padded suit"], ["grinned at the director", "grinning at the director"], ["checked the safety cables", "checking the safety cables"], ["shook off the dust", "shaking off the dust"]],
+        times: ["before the final take", "during the explosion scene", "after lunch", "on the last day of filming"],
+        places: [["stood", "on the edge of the roof"], ["waited", "behind the fake wall"], ["crouched", "inside the wrecked car"], ["dangled", "above the movie set"]] },
+      { apps: ["the team's lanky goalkeeper", "a former hockey player", "the league's most talkative goalie"],
+        actions: ["blocked the penalty kick", "punched the ball away", "shouted at the defenders", "dove toward the post", "caught the final shot"],
+        parts: [["clapped muddy gloves", "clapping muddy gloves"], ["bounced on both toes", "bouncing on both toes"], ["wore a neon jersey", "wearing a neon jersey"], ["yelled instructions", "yelling instructions"]],
+        times: ["in the final minute", "during the shootout", "after halftime", "before kickoff"],
+        places: [["stood", "in front of the net"], ["crouched", "near the goal line"], ["waited", "inside the penalty box"], ["paced", "along the muddy field"]] },
+      { apps: ["a nervous wedding planner", "the city's most expensive party organizer", "a former army sergeant"],
+        actions: ["rescued the toppling cake", "counted the folding chairs", "calmed the sobbing groom", "untangled the string lights", "located the missing rings"],
+        parts: [["shouted into a headset", "shouting into a headset"], ["clutched a color-coded binder", "clutching a color-coded binder"], ["sprinted in high heels", "sprinting in high heels"], ["fixed a crooked bow tie", "fixing a crooked bow tie"]],
+        times: ["before the ceremony", "during the first dance", "after the toast", "at the last minute"],
+        places: [["stood", "beneath the flower arch"], ["waited", "beside the dessert table"], ["paced", "across the crowded tent"], ["hid", "behind the giant ice sculpture"]] },
+      { apps: ["a hip-hop producer", "the studio's late-night genius", "a former church organist"],
+        actions: ["sampled an old vinyl record", "programmed a thumping beat", "adjusted the glowing sliders", "recorded a backup choir", "deleted the terrible chorus"],
+        parts: [["nodded to the rhythm", "nodding to the rhythm"], ["wore giant headphones", "wearing giant headphones"], ["sipped cold lemonade", "sipping cold lemonade"], ["drummed on the desk", "drumming on the desk"]],
+        times: ["after midnight", "during the album session", "before the deadline", "at four in the morning"],
+        places: [["sat", "behind the mixing board"], ["waited", "in the soundproof booth"], ["stood", "beside the vintage keyboard"], ["paced", "across the cluttered studio"]] },
+      { apps: ["a world-champion chess player", "the youngest grandmaster in history", "a former park hustler"],
+        actions: ["sacrificed the queen", "checkmated the stunned rival", "studied the ancient opening", "slammed the chess clock", "analyzed the tricky endgame"],
+        parts: [["drummed nervous fingers", "drumming nervous fingers"], ["stared at the board", "staring at the board"], ["sipped lukewarm tea", "sipping lukewarm tea"], ["muttered move numbers", "muttering move numbers"]],
+        times: ["during the final match", "after the long silence", "before the tiebreak", "in the fifth hour"],
+        places: [["sat", "at the marble table"], ["waited", "in the silent hall"], ["paced", "behind the velvet rope"], ["stood", "beside the giant clock"]] },
+      { apps: ["a famous mountain yodeler", "the village's loudest goat herder", "a former opera student"],
+        actions: ["yodeled across the valley", "milked the stubborn goats", "carved a wooden flute", "rang the giant cowbell", "rescued a stranded lamb"],
+        parts: [["wore leather suspenders", "wearing leather suspenders"], ["leaned on a walking stick", "leaning on a walking stick"], ["ate a hunk of bread", "eating a hunk of bread"], ["waved at the hikers", "waving at the hikers"]],
+        times: ["at sunrise", "during the spring festival", "after the avalanche", "before the snow melted"],
+        places: [["stood", "on the grassy summit"], ["waited", "beside the wooden chalet"], ["climbed", "up the rocky trail"], ["rested", "in the alpine meadow"]] },
+      { apps: ["an exhausted night nurse", "the hospital's calmest caregiver", "a former paramedic"],
+        actions: ["checked the beeping monitors", "comforted a frightened child", "refilled the water pitchers", "updated the patient charts", "delivered a warm blanket"],
+        parts: [["hummed a soft lullaby", "humming a soft lullaby"], ["wore squeaky sneakers", "wearing squeaky sneakers"], ["sipped cold coffee", "sipping cold coffee"], ["counted quietly", "counting quietly"]],
+        times: ["after midnight", "during the snowstorm", "before the morning shift", "at three in the morning"],
+        places: [["stood", "beside the nurses' station"], ["walked", "down the quiet hallway"], ["waited", "outside the elevator"], ["sat", "in the dim break room"]] },
+      { apps: ["a clumsy royal magician", "the court's most dramatic illusionist", "a former card shark"],
+        actions: ["pulled a rabbit from the hat", "sawed the assistant in half", "made the crown disappear", "shuffled the giant deck", "released a flock of doves"],
+        parts: [["twirled a sparkly wand", "twirling a sparkly wand"], ["swept a starry cloak", "sweeping a starry cloak"], ["winked at the princess", "winking at the princess"], ["muttered a spell", "muttering a spell"]],
+        times: ["during the royal banquet", "after dessert", "before the king's birthday", "at the stroke of noon"],
+        places: [["stood", "in the throne room"], ["waited", "behind the purple curtain"], ["appeared", "on the grand staircase"], ["hovered", "above the banquet table"]] },
+      { apps: ["an underwater welder", "the harbor's most experienced diver", "a former submarine cook"],
+        actions: ["sealed the cracked pipe", "inspected the rusty hull", "untangled the anchor chain", "photographed a curious octopus", "measured the sunken beam"],
+        parts: [["breathed through a regulator", "breathing through a regulator"], ["kicked heavy fins", "kicking heavy fins"], ["held a sparking torch", "holding a sparking torch"], ["followed a trail of bubbles", "following a trail of bubbles"]],
+        times: ["at slack tide", "during the storm", "before the ship sailed", "after the inspection"],
+        places: [["floated", "beneath the oil rig"], ["knelt", "on the muddy seafloor"], ["waited", "inside the diving cage"], ["swam", "around the sunken barge"]] },
+      { apps: ["a tiny but fearless kindergarten teacher", "the school's finger-painting expert", "a former drill instructor"],
+        actions: ["tied a dozen shoelaces", "broke up a crayon fight", "read a story about dinosaurs", "glued the paper crowns", "found the missing hamster"],
+        parts: [["sang the cleanup song", "singing the cleanup song"], ["wore a glitter-covered apron", "wearing a glitter-covered apron"], ["balanced a tray of juice boxes", "balancing a tray of juice boxes"], ["counted heads", "counting heads"]],
+        times: ["before recess", "during snack time", "after the fire drill", "on picture day"],
+        places: [["sat", "on the story rug"], ["knelt", "beside the sand table"], ["stood", "in the noisy cafeteria"], ["waited", "by the school bus"]] }
+    ];
+
+    var NAMES = ["Leo", "Maya", "Devon", "Nora", "Tariq", "Elena", "Julian", "Samira", "Owen", "Priya", "Caleb", "Imani", "Mateo", "Clara", "Ravi", "Sofia", "Kenji", "Amara", "Felix", "Lucia", "Omar", "Hana", "Marcus", "Zoe", "Diego", "Ingrid", "Kwame", "Rosa", "Theo", "Yara", "Ezra", "Nadia", "Arjun", "Willa", "Tomas", "Leila", "Jonah", "Esme", "Malik", "Iris", "Aaliyah", "Beatriz", "Cyrus", "Dmitri", "Eloise", "Farid", "Gemma", "Hiroshi", "Ines", "Jasper", "Keiko", "Lorenzo", "Mirela", "Nikolai", "Odette", "Pavel", "Quinn", "Rafael", "Saoirse", "Tobias", "Ulla", "Vikram", "Wanjiru", "Ximena", "Yusuf", "Zara", "Anika", "Bastian", "Celeste", "Desmond", "Elif", "Florian", "Gideon", "Hazel", "Ishaan", "Juniper", "Kofi", "Lena", "Mordecai", "Nell", "Oscar", "Paloma", "Rhiannon", "Sven", "Tamsin", "Uriel", "Valentina", "Wendell", "Yasmin", "Zeke", "Bao", "Chidi", "Dalia", "Emeka", "Freya", "Gustavo", "Hamid", "Ivy", "Jun", "Kamala", "Lars", "Mina", "Niamh", "Olu", "Pilar", "Rumi", "Sanjay", "Thandiwe", "Wren"];
+
+    var PREPS = ("about above across after against along amid among around at before behind below beneath beside between beyond " +
+      "by down during following for from in inside into near on onto outside over past since through throughout toward towards " +
+      "to under underneath until up upon within").split(" ");
+    var MODS = "just shortly long right soon well early late only even sometime somewhere deep high far all halfway still way".split(" ");
+    var STOP = { a: 1, an: 1, the: 1, and: 1 };
+    var PRONOUNS = { he: 1, she: 1, they: 1, it: 1, i: 1, we: 1 };
+    var LINKS = { and: 1, then: 1 };
+
+    function normWord(w) {
+      return w.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9']/g, "")
+        .replace(/'s$/, "").replace(/'+$/, "").replace(/^'+/, "");
+    }
+    function stem(w) { return (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.slice(0, -1) : w; }
+    function tokens(text) {
+      return text.replace(/[\-‐-―]/g, " ").split(/\s+/).map(normWord).filter(function (w) { return w.length > 0; });
+    }
+    function keysOf(phrase) { return tokens(phrase).filter(function (w) { return !STOP[w]; }).map(stem); }
+
+    // How much of a phrase's key words appear, in order, in a stretch of the student's sentence.
+    function cover(stems, keys, headRequired) {
+      var idx = 0, hits = 0, headHit = false, missing = 0, first = -1, last = -1;
+      for (var k = 0; k < keys.length; k++) {
+        var j = stems.indexOf(keys[k], idx);
+        if (j >= 0) { hits++; idx = j + 1; if (k === 0) headHit = true; if (first < 0) first = j; last = j; } else { missing++; }
+      }
+      // Verb and -ing phrases must stay mostly intact; descriptions and openers get a little more slack.
+      var allowed = keys.length >= (headRequired ? 4 : 3) ? 1 : 0;
+      var tight = !headRequired || (last - first) <= keys.length + 3;
+      return { full: missing <= allowed && (!headRequired || headHit) && tight, hits: hits };
+    }
+
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+    function shuffle(arr) {
+      for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+      return arr;
+    }
+    function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    function buildPrompt(stage, requirePart, avoidScenes, avoidNames) {
+      var sceneChoices = [];
+      for (var i = 0; i < SCENES.length; i++) if ((avoidScenes || []).indexOf(i) < 0) sceneChoices.push(i);
+      if (!sceneChoices.length) for (i = 0; i < SCENES.length; i++) sceneChoices.push(i);
+      var si = pick(sceneChoices), sc = SCENES[si];
+      var nameChoices = NAMES.filter(function (n) { return (avoidNames || []).indexOf(n) < 0; });
+      var name = pick(nameChoices.length ? nameChoices : NAMES);
+      if (sc.name) name = sc.name;
+
+      var app = pick(sc.apps), acts = shuffle(sc.actions.slice()), time = pick(sc.times), place = pick(sc.places), part = pick(sc.parts);
+      var S = [];
+      var sApp = { text: name + " was " + app + ".", comps: [{ role: "app", phrase: app }] };
+      var sPart = { text: name + " " + part[0] + ".", comps: [{ role: "part", phrase: part[1], past: part[0] }] };
+      var sPlace = { text: name + " " + place[0] + " " + place[1] + ".", comps: [{ role: "place", phrase: place[1], verb: place[0] }] };
+
+      if (stage === "time") {
+        S.push({ text: name + " " + acts[0] + " " + time + ".", comps: [{ role: "verb", phrase: acts[0] }, { role: "time", phrase: time }] });
+        S.push(sApp);
+        S.push({ text: name + " " + acts[1] + ".", comps: [{ role: "verb", phrase: acts[1] }] });
+        if (requirePart) S.push(sPart);
+      } else if (stage === "place") {
+        S.push({ text: name + " " + acts[0] + ".", comps: [{ role: "verb", phrase: acts[0] }] });
+        S.push(sApp); S.push(sPlace); S.push(sPart);
+        shuffle(S);
+      } else {
+        S.push({ text: name + " " + acts[0] + " " + time + ".", comps: [{ role: "verb", phrase: acts[0] }, { role: "time", phrase: time }] });
+        S.push(sApp); S.push(sPlace); S.push(sPart);
+        shuffle(S);
+      }
+
+      var comps = [];
+      S.forEach(function (s, idx) {
+        s.comps.forEach(function (c) {
+          c.src = idx + 1;
+          c.keys = keysOf(c.phrase);
+          c.head = (c.role === "verb" || c.role === "part");
+          if (c.role === "part") { c.ingWord = tokens(c.phrase)[0]; c.pastWord = tokens(c.past)[0]; }
+          comps.push(c);
+        });
+      });
+      return {
+        stage: stage, requirePart: !!requirePart, name: name, sceneIdx: si,
+        sentences: S.map(function (s) { return s.text; }), comps: comps
+      };
+    }
+
+    function compsOf(P, role) { return P.comps.filter(function (c) { return c.role === role; }); }
+
+    function evaluate(text, P) {
+      var C = P.comps, name = P.name, N = normWord(name);
+      var issues = [];
+      function add(pri, area, msg) { issues.push({ pri: pri, area: area, msg: msg }); }
+      var appC = compsOf(P, "app")[0], partC = compsOf(P, "part")[0];
+      var timeC = compsOf(P, "time")[0], placeC = compsOf(P, "place")[0];
+      var openerRoles = P.stage === "time" ? ["time"] : P.stage === "place" ? ["place"] : ["time", "place"];
+      var dropWas = "Drop “" + name + " was” and keep only the description. That turns sentence " + appC.src +
+        " into an appositive: “" + name + ", " + appC.phrase + ", …”";
+
+      var raw = (text || "").replace(/\s+/g, " ").trim();
+      var result = { passed: false, issues: issues, segs: [], sig: "", endMark: "." };
+      if (!raw) { add(0, "sentence", "Type your combined sentence in the box first."); return finish(); }
+
+      var m = raw.match(/([.!?])["”’']?$/);
+      var body = m ? raw.slice(0, m.index) : raw;
+      result.endMark = m ? m[1] : "";
+      if (/[.!?]/.test(body)) {
+        add(1, "sentence", "Make it ONE sentence, with a single period at the very end. Combining means joining, not listing.");
+        return finish();
+      }
+      if (!m) add(1, "sentence", "End your sentence with a period.");
+      if (/;/.test(body)) { add(1, "sentence", "Use commas, not semicolons, to attach your phrases."); body = body.replace(/;/g, ","); }
+      if (/:/.test(body)) { add(1, "sentence", "Leave out the colon. Attach your phrases with commas."); body = body.replace(/:/g, ","); }
+      if (!/^["“]?[A-Z]/.test(raw)) add(2, "sentence", "Capitalize the first word of your sentence.");
+
+      var segs = body.split(",").map(function (p, i) {
+        var t = tokens(p), st = t.map(stem);
+        var s = { raw: p, tok: t, st: st, i: i, cov: [] };
+        C.forEach(function (c, ci) { s.cov[ci] = cover(st, c.keys, c.head); });
+        return s;
+      });
+      result.segs = segs;
+
+      function roleFull(s, role) {
+        for (var ci = 0; ci < C.length; ci++) if (C[ci].role === role && s.cov[ci].full) return C[ci];
+        return null;
+      }
+      function verbCount(s) { var n = 0; for (var ci = 0; ci < C.length; ci++) if (C[ci].role === "verb" && s.cov[ci].full) n++; return n; }
+      function has(s, w) { return s.tok.indexOf(w) >= 0; }
+      function openerIn(s) { for (var r = 0; r < openerRoles.length; r++) { var c = roleFull(s, openerRoles[r]); if (c) return c; } return null; }
+      function partInfo(s) {
+        if (!partC) return { full: false };
+        var ci = C.indexOf(partC), cv = s.cov[ci];
+        var k = 0; while (k < s.tok.length && (s.tok[k] === "while" || (/ly$/.test(s.tok[k]) && s.tok[k] !== "early"))) k++;
+        return {
+          full: cv.full,
+          startsIng: stem(s.tok[k] || "") === partC.keys[0],
+          past: !cv.full && has(s, partC.pastWord) && cv.hits >= Math.max(1, partC.keys.length - 2)
+        };
+      }
+      function startsPrep(s) { return PREPS.indexOf(s.tok[0]) >= 0 || MODS.indexOf(s.tok[0]) >= 0; }
+
+      function classify(s) {
+        if (!s.tok.length) return "EMPTY";
+        if (has(s, N)) {
+          if (s.tok.length === 1) return "NAME";
+          return (s.i === 0 && openerIn(s)) ? "OPEN+" : "NAME+";
+        }
+        var op = openerIn(s), verb = roleFull(s, "verb"), app = roleFull(s, "app"), pt = partInfo(s);
+        if (s.i === 0 && op) return (verb || app || pt.full) ? "OPEN+" : "OPEN";
+        if (app && verb) return "APP+VERB";
+        if (pt.full && pt.startsIng) return verb ? "VERB+PART" : "PART";
+        if (verb && pt.full && s.tok[s.tok.indexOf(partC.ingWord) - 1] === "while") { s.inlinePart = true; return "VERB"; }
+        if (pt.full && s.tok[0] === "and") return "PART_AND";
+        if (verb) {
+          if (pt.full) return "VERB+PART";
+          if (PRONOUNS[s.tok[0]]) return "SPLICE";
+          return "VERB";
+        }
+        if (pt.past) return "PART_PAST";
+        if (app) {
+          if (has(s, "was") || has(s, "is") || has(s, "were")) return "APP_WAS";
+          if (/^(who|which|that)$/.test(s.tok[0])) return "APP_REL";
+          return "APP";
+        }
+        if (roleFull(s, "time") || roleFull(s, "place")) {
+          if (startsPrep(s)) return "PHRASE";
+          if (PRONOUNS[s.tok[0]]) return "SPLICE";
+          return "VERB"; // e.g. "knelt beside the canyon ridge" used as an action
+        }
+        if (pt.full) return "PART_NOSTART";
+        return "UNKNOWN";
+      }
+
+      var types = segs.map(classify);
+      segs.forEach(function (s, i) { s.type = types[i]; });
+      function idxOf(t) { return types.indexOf(t); }
+
+      if (idxOf("EMPTY") >= 0) add(1.5, "flow", "You have two commas in a row. Remove one.");
+
+      // --- Opener ---
+      var openPhrase = P.stage === "time" ? timeC.phrase : P.stage === "place" ? placeC.phrase : null;
+      if (types[0] === "OPEN" || types[0] === "OPEN+") {
+        var oc = openerIn(segs[0]);
+        if (PREPS.indexOf(segs[0].tok[0]) < 0 && MODS.indexOf(segs[0].tok[0]) < 0) {
+          add(2, "opener", "Begin with the preposition itself: “" + cap(oc.phrase) + ", …”");
+        }
+        if (types[0] === "OPEN+") add(2, "opener", "Put a comma right after your opening phrase (“" + cap(oc.phrase) + ",”) to set it off.");
+      } else if (P.stage === "mixed") {
+        add(2, "opener", "Open with either the time phrase (“" + timeC.phrase + "”) or the place phrase (“" + placeC.phrase + "”), followed by a comma.");
+      } else {
+        var oComp = P.stage === "time" ? timeC : placeC;
+        add(2, "opener", "Open with the " + P.stage + " phrase from sentence " + oComp.src + " (“" + openPhrase + "”), followed by a comma.");
+      }
+
+      // --- Name + appositive ---
+      var nameCount = 0;
+      segs.forEach(function (s) { s.tok.forEach(function (t) { if (t === N) nameCount++; }); });
+      var nameIdx = idxOf("NAME"), appIdx = idxOf("APP");
+      var nameFlagged = false;
+      if (nameCount === 0) { add(3, "appositive", "Keep " + name + " in your sentence. " + name + " is the one doing everything."); nameFlagged = true; }
+      else if (nameCount > 1) { add(3, "appositive", "Use " + name + "’s name only once. That’s the point of combining: one subject doing all the actions."); nameFlagged = true; }
+      else if (nameIdx < 0) {
+        var j = idxOf("NAME+");
+        if (j >= 0) {
+          var s = segs[j];
+          if (has(s, "was") || has(s, "is")) add(3, "appositive", dropWas);
+          else if (roleFull(s, "app")) add(3, "appositive", "Set the appositive off with commas: “" + name + ", " + appC.phrase + ", …”");
+          else if (j > 0 && types[j - 1] === "APP") add(3, "appositive", "Put a comma right after " + name + " to close off the appositive.");
+          else add(3, "appositive", "Set " + name + " off with commas and tuck the appositive right beside the name: “" + name + ", " + appC.phrase + ", …”");
+          nameFlagged = true;
+        } else if (types[0] === "OPEN+") { nameFlagged = true; }
+      }
+      if (appIdx < 0) {
+        if (idxOf("APP_WAS") >= 0) add(4, "appositive", dropWas);
+        else if (idxOf("APP_REL") >= 0) add(4, "appositive", "That’s a “who” clause, a different move. Drop “who was” so it becomes an appositive: “" + name + ", " + appC.phrase + ", …”");
+        else if (idxOf("APP+VERB") >= 0) add(4, "appositive", "Close off the appositive with a comma before the action: “" + name + ", " + appC.phrase + ", …”");
+        else if (!segs.some(function (s) { return roleFull(s, "app"); })) add(4, "appositive", "Add sentence " + appC.src + " as an appositive. " + dropWas);
+        else if (!nameFlagged) add(4, "appositive", "Put the appositive right beside " + name + ", with a comma on each side.");
+      } else if (nameIdx >= 0 && Math.abs(appIdx - nameIdx) !== 1) {
+        add(4, "appositive", "Put the appositive right beside " + name + ", with a comma on each side.");
+      }
+
+      // --- All details present ---
+      C.forEach(function (c, ci) {
+        var covered = segs.some(function (s) { return s.cov[ci].full; });
+        if (covered) return;
+        if (c.role === "verb") add(5, "details", "You left out the action in sentence " + c.src + " (“" + c.phrase + "”). Every sentence’s information has to make it into yours.");
+        if (c.role !== "verb" && c.role !== "app" && c.role !== "part" && P.stage === "mixed") {
+          add(5, "details", "Include both the time phrase (“" + timeC.phrase + "”) and the place phrase (“" + placeC.phrase + "”).");
+        }
+      });
+
+      // --- Participial phrase ---
+      var partIdx = idxOf("PART");
+      if (partIdx < 0 && segs.some(function (s) { return s.inlinePart; })) partIdx = 0;
+      if (P.requirePart && partIdx < 0) {
+        var pastSeen = segs.some(function (s) { return has(s, partC.pastWord); });
+        if (idxOf("VERB+PART") >= 0) add(6, "participle", "Put a comma before your -ing phrase (“" + partC.ingWord + " …”) to set it off.");
+        else if (idxOf("PART_AND") >= 0) add(6, "participle", "Drop the “and” before your -ing phrase. A participial phrase attaches with just a comma.");
+        else if (pastSeen) add(6, "participle", "Turn sentence " + partC.src + " into a participial phrase: change “" + partC.pastWord + "” to its -ing form and attach it with a comma.");
+        else if (idxOf("PART_NOSTART") >= 0) add(6, "participle", "Start your participial phrase with the -ing verb (“" + partC.ingWord + "”).");
+        else add(6, "participle", "Add sentence " + partC.src + " as a participial phrase: an -ing verb phrase set off with a comma.");
+      }
+
+      // --- Flow: order, joins, splices, leftovers ---
+      var vIdx = [];
+      types.forEach(function (t, i) { if (t === "VERB" || t === "VERB+PART" || t === "SPLICE") vIdx.push(i); });
+      if (vIdx.length && nameIdx >= 0) {
+        if (vIdx[0] < nameIdx) add(7, "flow", name + " (and the appositive) should come before the action.");
+        if (segs[vIdx[0]].tok[0] === "and") add(7, "flow", "Drop the “and” before " + name + "’s first action.");
+      }
+      var joinMsg = "Join the actions with “and”: “… " + compsOf(P, "verb").map(function (c) { return c.phrase; }).join(" and ") + " …”";
+      var joinFlagged = false;
+      vIdx.forEach(function (i, n) {
+        var s = segs[i];
+        if (n > 0 && !LINKS[s.tok[0]] && types[i] !== "SPLICE" && !joinFlagged) { add(7, "flow", joinMsg); joinFlagged = true; }
+        if (verbCount(s) >= 2 && !has(s, "and") && !has(s, "then") && !joinFlagged) { add(7, "flow", joinMsg); joinFlagged = true; }
+      });
+      if (idxOf("SPLICE") >= 0) add(7, "flow", "That’s a comma splice: a comma can’t join two complete sentences. Drop the extra he/she and join the actions with “and,” or turn one into an -ing phrase.");
+      segs.forEach(function (s) {
+        if (s.type === "UNKNOWN") add(8, "flow", "I can’t match this part to the source sentences: “" + s.raw.trim() + "”. Combine only the information you were given.");
+      });
+
+      return finish();
+
+      function finish() {
+        issues.sort(function (a, b) { return a.pri - b.pri; });
+        result.passed = issues.length === 0;
+        var areas = ["sentence", "opener", "appositive", "details", "participle", "flow"];
+        result.chips = {};
+        areas.forEach(function (a) { result.chips[a] = !issues.some(function (x) { return x.area === a; }); });
+        if (!P.requirePart) delete result.chips.participle;
+        result.fix = issues.length ? issues[0].msg : "";
+        result.sig = result.segs.map(function (s) {
+          switch (s.type) {
+            case "OPEN":
+              if (P.stage !== "mixed") return "O";
+              var t = !!roleFull(s, "time"), p = !!roleFull(s, "place");
+              return t && p ? "B" : t ? "T" : "L";
+            case "NAME": return "N";
+            case "APP": return "A";
+            case "VERB": return s.inlinePart ? "Vw" : "V";
+            case "PART": return "p";
+            case "PHRASE": return "x";
+            default: return "?";
+          }
+        }).join("").replace(/V+/g, "V");
+        return result;
+      }
+    }
+
+    function hintLines(P) {
+      var appC = compsOf(P, "app")[0], partC = compsOf(P, "part")[0], timeC = compsOf(P, "time")[0], placeC = compsOf(P, "place")[0];
+      var verbs = compsOf(P, "verb"), L = [];
+      if (P.stage === "time") L.push("Move “" + timeC.phrase + "” (sentence " + timeC.src + ") to the front and follow it with a comma.");
+      if (P.stage === "place") L.push("Sentence " + placeC.src + " tells where. Keep just the place phrase (“" + placeC.phrase + "”), drop “" + P.name + " " + placeC.verb + ",” and open with it.");
+      if (P.stage === "mixed") L.push("Sentences " + timeC.src + " and " + placeC.src + " give you a time (“" + timeC.phrase + "”) and a place (“" + placeC.phrase + "”). Open with one; fit the other in later, for example right after the action.");
+      L.push("Sentence " + appC.src + " tells who " + P.name + " is. Drop “" + P.name + " was” and tuck what’s left beside " + P.name + ", with a comma on each side.");
+      if (verbs.length > 1) L.push("Keep both actions (sentences " + verbs[0].src + " and " + verbs[1].src + ") and join them with “and.”");
+      if (P.requirePart) L.push("Sentence " + partC.src + " becomes a participial phrase: “" + partC.pastWord + "” turns into “" + partC.ingWord + ".” Attach it with a comma.");
+      return L;
+    }
+
+    function remixLines(P) {
+      var appC = compsOf(P, "app")[0], L = [];
+      L.push("Flip the appositive so it comes before the name: “…, " + appC.phrase + ", " + P.name + ", …”");
+      if (P.requirePart) L.push("Move the -ing phrase: try it right after the opener, or right after the name and appositive, before the action.");
+      if (P.stage === "mixed") L.push("Open with the other phrase (swap time and place), and tuck the first one in somewhere else.");
+      return L;
+    }
+
+    if (typeof module !== "undefined") module.exports = { buildPrompt: buildPrompt, evaluate: evaluate, SCENES: SCENES, keysOf: keysOf, hintLines: hintLines };
+  </script>
+
+  <!-- ===================== PAGE ===================== -->
+  <script>
+    var STORE_KEY = "writingLab.v2";
+    var STARTER_WORDS = {
+      time: ["After", "Before", "During", "At", "In", "On", "Just after", "Shortly before"],
+      place: ["Beneath", "Inside", "Across", "Behind", "Beside", "Above", "Along", "On"],
+      mixed: ["After", "Before", "During", "At", "Beneath", "Inside", "Behind", "Along"]
+    };
+    var ACT_NAME = { time: "Act I", place: "Act II", mixed: "Act III" };
+    var STAGE_LABEL = { time: "Act I: Time", place: "Act II: Place", mixed: "Act III: Time + Place" };
+    var state, openDrawer = null, restartArmed = false, restartTimer = null;
+
+    function freshState() {
+      return { q: 1, phase: "solve", prompt: null, stars: {}, fails: {}, sigs: {}, saved: [],
+               shown: {}, finished: false, recentScenes: [], recentNames: [], firstVersion: "" };
+    }
+    function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+    function load() {
+      try { var s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.q && s.prompt && s.prompt.comps) return s; } catch (e) {}
+      return null;
+    }
+    function stageOf(q) { return q <= 3 ? "time" : q <= 6 ? "place" : "mixed"; }
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+    function $(id) { return document.getElementById(id); }
+
+    function newPrompt() {
+      var p = buildPrompt(stageOf(state.q), state.q >= 3, state.recentScenes, state.recentNames);
+      state.recentScenes.push(p.sceneIdx); state.recentNames.push(p.name);
+      state.recentScenes = state.recentScenes.slice(-6); state.recentNames = state.recentNames.slice(-12);
+      state.prompt = p;
+    }
+    function starTotal() {
+      var n = 0;
+      for (var q in state.stars) { var s = state.stars[q]; n += (s.pass ? 1 : 0) + (s.first ? 1 : 0) + (s.remix ? 1 : 0); }
+      return n;
+    }
+
+    function render() {
+      var P = state.prompt, stage = P.stage, q = state.q;
+      document.body.setAttribute("data-stage", stage);
+
+      ["time", "place", "mixed"].forEach(function (st, si) {
+        var chip = $("step-" + st);
+        chip.className = "step-chip" + (st === stage ? " on-" + st : "");
+        var html = "";
+        for (var k = 1; k <= 3; k++) {
+          var qq = si * 3 + k, cls = "dot";
+          if (state.stars[qq] && state.stars[qq].pass) cls += " done";
+          else if (qq === q) cls += " current";
+          html += '<span class="' + cls + '"></span>';
+        }
+        $("dots-" + st).innerHTML = html;
+      });
+
+      $("question-badge").textContent = ACT_NAME[stage] + " \u00b7 Scene " + ((q - 1) % 3 + 1) + " of 3";
+      var opener = { time: "Time Opener", place: "Place Opener", mixed: "Time + Place" }[stage];
+      $("role-badges").innerHTML = '<span class="role-tag role-opener">' + opener + '</span><span class="role-tag role-app">+ Appositive</span>' +
+        (P.requirePart ? '<span class="role-tag role-part">+ Participial Phrase</span>' : "");
+
+      $("milestone-pill").style.display = (q === 3 && state.phase === "solve") ? "block" : "none";
+      var remixing = state.phase === "remix";
+      $("remix-banner").style.display = remixing ? "block" : "none";
+      $("remix-orig").textContent = remixing ? "Your first version: " + state.firstVersion : "";
+
+      $("prompt-instruction").innerHTML = remixing
+        ? 'Combine the same sentences into a <strong>new shape</strong>. <span class="subject-pill">' + esc(P.name) + '</span> still does all the action:'
+        : 'Combine into <strong>one smooth sentence</strong> where <span class="subject-pill">' + esc(P.name) + '</span> does all the action:';
+
+      var openHtml = stage === "time" ? 'Open with a <span class="hl-time">time phrase</span>.'
+        : stage === "place" ? 'Open with a <span class="hl-place">place phrase</span>.'
+        : 'Open with a <span class="hl-time">time phrase</span> or a <span class="hl-place">place phrase</span>, and include the other one too.';
+      $("moves-banner").innerHTML = "<strong>Your moves:</strong> " + openHtml + ' Include an <span class="hl-app">appositive</span> beside ' + esc(P.name) +
+        (P.requirePart ? ' and a <span class="hl-part">participial phrase</span>' : "") + ". Arrange the rest any way that works.";
+
+      $("sentences-stack").innerHTML = P.sentences.map(function (s, i) {
+        return '<div class="sentence-strip"><div class="strip-num">' + (i + 1) + '</div><div class="strip-text">' + esc(s) + "</div></div>";
+      }).join("");
+
+      $("drawer-words-title").textContent = { time: "Click a time preposition to start:", place: "Click a place preposition to start:", mixed: "Click a time or place preposition to start:" }[stage];
+      $("word-chips").innerHTML = STARTER_WORDS[stage].map(function (w) {
+        return '<button type="button" class="word-chip" data-w="' + esc(w) + '">' + esc(w) + "…</button>";
+      }).join("");
+      Array.prototype.forEach.call(document.querySelectorAll(".word-chip"), function (b) { b.onclick = function () { insertStarterWord(b.getAttribute("data-w")); }; });
+
+      var lines = remixing ? remixLines(P) : hintLines(P);
+      $("hint-text").innerHTML = "<strong>" + (remixing ? "Remix ideas:" : "Hints:") + "</strong><ul>" + lines.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";
+      $("btn-hint").textContent = remixing ? "Remix Ideas" : "Quick Hint";
+
+      var locked = state.phase === "passed" || state.phase === "remixed";
+      $("student-input").readOnly = locked;
+      $("check-btn").classList.toggle("hidden", locked);
+      $("new-btn").classList.toggle("hidden", state.phase !== "solve");
+      $("skip-btn").classList.toggle("hidden", !remixing);
+      $("skip-btn").innerHTML = q >= 9 ? "Skip Remix &rarr; Take a Bow" : "Skip Remix &rarr;";
+
+      $("star-num").textContent = starTotal();
+      $("saved-count").textContent = state.saved.length;
+    }
+
+    function toggleDrawer(type) {
+      openDrawer = openDrawer === type ? null : type;
+      $("drawer-words").classList.toggle("open", openDrawer === "words");
+      $("drawer-hint").classList.toggle("open", openDrawer === "hint");
+      $("btn-words").classList.toggle("open", openDrawer === "words");
+      $("btn-hint").classList.toggle("open", openDrawer === "hint");
+    }
+    function closeDrawers() { openDrawer = "x"; toggleDrawer("x"); }
+
+    function insertStarterWord(word) {
+      var input = $("student-input");
+      if (input.readOnly) return;
+      var cur = input.value.trim();
+      input.value = cur ? word + " " + cur.charAt(0).toLowerCase() + cur.slice(1) : word + " ";
+      input.focus();
+    }
+
+    var CHIP_LABEL = { sentence: "One sentence", opener: "Opener", appositive: "Appositive", details: "All details", participle: "Participial phrase", flow: "Grammar & flow" };
+    var WORKED = { sentence: "one complete sentence", opener: "a strong opener", appositive: "an appositive beside the name", details: "every detail from the sources", participle: "a participial phrase", flow: "smooth, grammatical joins" };
+
+    function echoHtml(r) {
+      if (!r.segs.length) return "";
+      var stage = state.prompt.stage;
+      var parts = r.segs.map(function (s) {
+        var txt = esc(s.raw.trim()), cls = "";
+        switch (s.type) {
+          case "OPEN":
+            if (stage === "mixed") cls = /T/.test(r.sig.charAt(0)) ? "hl-time" : r.sig.charAt(0) === "L" ? "hl-place" : "hl-mixed";
+            else cls = stage === "time" ? "hl-time" : "hl-place";
+            break;
+          case "NAME": cls = "hl-name"; break;
+          case "APP": cls = "hl-app"; break;
+          case "PART": cls = "hl-part"; break;
+          case "PHRASE":
+            var tC = compsOf(state.prompt, "time")[0];
+            cls = (tC && s.cov[state.prompt.comps.indexOf(tC)].full) ? "hl-time" : "hl-place";
+            break;
+          case "VERB": cls = ""; break;
+          default: cls = "hl-bad";
+        }
+        return cls ? '<span class="' + cls + '">' + txt + "</span>" : txt;
+      });
+      return '<div class="echo-label">Your sentence, move by move</div>' + parts.join(", ") + esc(r.endMark || "");
+    }
+
+    function showFeedback(r, mode, text) {
+      var card = $("feedback-card");
+      var pass = mode === "pass";
+      card.className = "feedback-card open " + (pass ? "pass" : "retry");
+      var titles = {
+        pass: state.phase === "remixed" ? "Encore! A new shape that still works." : "Bravo! Every move lands.",
+        retry: "Notes from the director:",
+        same: "That works, but it’s the same shape as your first version."
+      };
+      $("fb-title").textContent = titles[mode];
+      var chipHtml = "";
+      for (var a in r.chips) chipHtml += '<span class="check-chip ' + (r.chips[a] ? "ok" : "no") + '">' + (r.chips[a] ? "✓ " : "○ ") + CHIP_LABEL[a] + "</span>";
+      $("fb-checklist").innerHTML = chipHtml;
+      var echo = echoHtml(r);
+      $("fb-echo").innerHTML = echo;
+      $("fb-echo").style.display = echo ? "block" : "none";
+      var good = [];
+      for (a in r.chips) if (r.chips[a]) good.push(WORKED[a]);
+      $("fb-worked").innerHTML = good.length ? "<strong>What worked:</strong> " + esc(good.join(", ")) + "." : "";
+      var fix = mode === "same" ? "Rearrange the moves. " + remixLines(state.prompt)[0] : r.fix;
+      $("fb-fix").innerHTML = pass ? "" : "<strong>What to fix:</strong> " + esc(fix);
+
+      $("remix-btn").classList.toggle("hidden", !(pass && state.phase === "passed"));
+      $("next-btn").classList.toggle("hidden", !pass);
+      $("next-btn").innerHTML = state.q >= 9 ? "Take a Bow &#9733;" : "Next Scene &rarr;";
+
+      var stamp = $("stamp");
+      stamp.className = "stamp";
+      if (pass) {
+        stamp.textContent = state.phase === "remixed" ? "ENCORE!" : "BRAVO!";
+        void stamp.offsetWidth;
+        stamp.className = "stamp show animate";
+      }
+    }
+    function hideFeedback() { $("feedback-card").className = "feedback-card"; $("stamp").className = "stamp"; }
+
+    function celebrate() {
+      var burst = $("burst"), colors = ["#F59E0B", "#0284C7", "#059669", "#7C3AED", "#BE123C", "#FDE68A"];
+      burst.innerHTML = "";
+      for (var i = 0; i < 16; i++) {
+        var sp = document.createElement("span"), ang = Math.random() * Math.PI * 2, dist = 40 + Math.random() * 60;
+        sp.style.background = colors[i % colors.length];
+        sp.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+        sp.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+        sp.style.setProperty("--rot", (Math.random() * 360) + "deg");
+        burst.appendChild(sp);
+      }
+      setTimeout(function () { burst.innerHTML = ""; }, 1000);
+      var sc = $("star-count"); sc.classList.remove("pop"); void sc.offsetWidth; sc.classList.add("pop");
+    }
+
+    function clean(t) { return t.replace(/\s+/g, " ").trim(); }
+
+    function checkSentence() {
+      var text = $("student-input").value, q = state.q;
+      var r = evaluate(text, state.prompt);
+      if (state.phase === "solve") {
+        if (!r.passed) { state.fails[q] = (state.fails[q] || 0) + 1; showFeedback(r, "retry"); }
+        else {
+          state.stars[q] = { pass: true, first: !state.fails[q], remix: false };
+          state.sigs[q] = [r.sig];
+          state.saved.push({ q: q, text: clean(text), remix: false });
+          state.firstVersion = clean(text);
+          state.phase = "passed";
+          showFeedback(r, "pass"); celebrate();
+        }
+      } else if (state.phase === "remix") {
+        if (!r.passed) showFeedback(r, "retry");
+        else if ((state.sigs[q] || []).indexOf(r.sig) >= 0) showFeedback(r, "same");
+        else {
+          state.stars[q].remix = true;
+          state.sigs[q].push(r.sig);
+          state.saved.push({ q: q, text: clean(text), remix: true });
+          state.phase = "remixed";
+          showFeedback(r, "pass"); celebrate();
+        }
+      }
+      save(); render();
+    }
+
+    function startRemix() {
+      state.phase = "remix";
+      $("student-input").value = "";
+      hideFeedback(); closeDrawers(); save(); render();
+      $("student-input").focus();
+    }
+
+    function nextQuestion() {
+      if (state.q >= 9) { state.finished = true; state.phase = "remixed"; save(); render(); openFinish(); return; }
+      state.q++;
+      state.phase = "solve";
+      state.firstVersion = "";
+      newPrompt();
+      $("student-input").value = "";
+      hideFeedback(); closeDrawers(); save(); render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      var id = state.q === 3 ? "twist" : state.q === 4 ? "act2" : state.q === 7 ? "act3" : null;
+      if (id && !state.shown[id]) playDeck(id);
+    }
+
+    function differentSentences() {
+      if (state.phase !== "solve") return;
+      newPrompt();
+      $("student-input").value = "";
+      hideFeedback(); save(); render();
+    }
+
+    function restartClick() {
+      var btn = $("restart-btn");
+      if (!restartArmed) {
+        restartArmed = true; btn.classList.add("armed"); btn.textContent = "Tap again to restart";
+        restartTimer = setTimeout(function () { restartArmed = false; btn.classList.remove("armed"); btn.textContent = "Restart"; }, 3000);
+        return;
+      }
+      clearTimeout(restartTimer); restartArmed = false; btn.classList.remove("armed"); btn.textContent = "Restart";
+      playAgain();
+    }
+    function playAgain() {
+      state = freshState(); newPrompt();
+      $("student-input").value = "";
+      hideFeedback(); closeDrawers();
+      ["saved-modal", "finish-modal"].forEach(closeModal);
+      save(); render(); playDeck("act1");
+    }
+
+    function openModal(id) { $(id).classList.add("open"); }
+    function closeModal(id) { $(id).classList.remove("open"); }
+
+    function listHtml() {
+      if (!state.saved.length) return '<p class="lead">No sentences yet. Solve Question 1 to add your first one.</p>';
+      return state.saved.map(function (it) {
+        return '<div class="saved-item' + (it.remix ? " remix" : "") + '"><strong>Q' + it.q + (it.remix ? " remix" : "") + ":</strong> " + esc(it.text) + "</div>";
+      }).join("");
+    }
+    function openSavedModal() { $("saved-list").innerHTML = listHtml(); openModal("saved-modal"); }
+    function openFinish() { $("finish-stars").textContent = starTotal(); $("finish-list").innerHTML = listHtml(); openModal("finish-modal"); }
+
+    function copyForClassroom() {
+      if (!state.saved.length) { showToast("Solve at least one question first!"); return; }
+      var text = "Sentenced! (" + starTotal() + "/27 stars)\n\n" +
+        state.saved.map(function (it) { return "Q" + it.q + (it.remix ? " (remix)" : "") + ". " + it.text; }).join("\n");
+      function fallback() {
+        var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+        try { document.execCommand("copy"); showToast("Copied! Paste it into Google Classroom."); } catch (e) { showToast("Select your sentences and copy them."); }
+        document.body.removeChild(t);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { showToast("Copied! Paste it into Google Classroom."); }, fallback);
+      } else fallback();
+    }
+
+    function showToast(msg) {
+      var t = $("toast"); t.textContent = msg; t.classList.add("show");
+      setTimeout(function () { t.classList.remove("show"); }, 2600);
+    }
+
+
+    /* ===================== THEATER: title screen + act slides ===================== */
+    function ex(strips, result, note) {
+      var h = '<div class="ex">' + strips.map(function (s) { return '<div class="ex-strip">' + s + "</div>"; }).join("");
+      if (result) h += '<div class="ex-arrow">&darr;</div><div class="ex-result">' + result + "</div>";
+      if (note) h += '<div class="ex-note">' + note + "</div>";
+      return h + "</div>";
+    }
+    function rule(t) { return '<div class="sl-rule">' + t + "</div>"; }
+
+    var DECKS = {
+      act1: { theme: "time", finale: "Raise the Curtain &#9733;", slides: [
+        { act: true, kicker: "Act I", title: "The Clock", line: "Every story happens sometime. Start there." },
+        { kicker: "Your Job", title: "Combine", body:
+          '<p class="sl-p">You’ll get a few short sentences about one person. Join them into <b>ONE sentence</b> that keeps <b>every detail</b>.</p>' +
+          ex(["Leo checked the beacon after midnight.", "Leo was a retired sailor.", "Leo polished the lens."]) +
+          '<p class="sl-p dim">Two moves will get you there.</p>' },
+        { kicker: "Move 1", title: "The Time Opener", body:
+          ex(["Leo checked the beacon <u>after midnight</u>."], '<span class="hl-time">After midnight</span>, Leo checked the beacon.') +
+          rule("Move the time phrase to the front. Follow it with a comma.") },
+        { kicker: "Move 2", title: "The Appositive", body:
+          ex(["Leo <s>was</s> a retired sailor."], 'Leo, <span class="hl-app">a retired sailor</span>, checked the beacon.') +
+          rule("Drop “was.” Tuck the description right beside the name, with a comma on each side.") },
+        { kicker: "All Together", title: "One Strong Sentence", body:
+          ex(["Leo checked the beacon after midnight.", "Leo was a retired sailor.", "Leo polished the lens."],
+             '<span class="hl-time">After midnight</span>, <b>Leo</b>, <span class="hl-app">a retired sailor</span>, checked the beacon and polished the lens.') +
+          rule("Two actions? Join them with “and.” Use the name only once.") },
+        { kicker: "How to Win", title: "Earn Your Stars", body:
+          '<ul class="sl-list">' +
+          '<li><b>Check</b> your sentence. The game shows each move in color and tells you exactly what to fix.</li>' +
+          '<li><span class="gold">&#9733;</span> Solve it &nbsp; <span class="gold">&#9733;</span> Solve it on the first try &nbsp; <span class="gold">&#9733;</span> Remix it</li>' +
+          '<li><b>Remix</b> = the same sentences in a new shape. There’s always more than one right answer.</li>' +
+          '<li>Stuck? Tap <b>Quick Hint</b>.</li></ul>' }
+      ]},
+      twist: { theme: "part", finale: "Back to the Stage &#9733;", slides: [
+        { act: true, kicker: "Plot Twist", title: "A New Move Enters", line: "Meet the participial phrase." },
+        { kicker: "Move 3", title: "The Participial Phrase", body:
+          ex(["Leo <u>hummed</u> an old sea shanty."], '…, <span class="hl-part">humming an old sea shanty</span>.') +
+          rule("Change the verb to its -ing form. Attach the phrase with a comma.") },
+        { kicker: "It Can Move", title: "Try It in Two Places", body:
+          ex(["At the end:"], '<span class="hl-time">After midnight</span>, <b>Leo</b>, <span class="hl-app">a retired sailor</span>, checked the beacon, <span class="hl-part">humming an old sea shanty</span>.') +
+          ex(["Before the action:"], '<span class="hl-time">After midnight</span>, <b>Leo</b>, <span class="hl-app">a retired sailor</span>, <span class="hl-part">humming an old sea shanty</span>, checked the beacon.') +
+          rule("From now on, every sentence needs all three moves.") }
+      ]},
+      act2: { theme: "place", finale: "Raise the Curtain &#9733;", slides: [
+        { act: true, kicker: "Act II", title: "The Compass", line: "Same moves. Now open with WHERE." },
+        { kicker: "New Opener", title: "The Place Opener", body:
+          ex(["Tariq <s>knelt</s> <u>beside the canyon ridge</u>."], '<span class="hl-place">Beside the canyon ridge</span>, Tariq examined the fossil.') +
+          rule("Keep only the place phrase. Drop the verb (“knelt”). Open with it, then a comma.") },
+        { kicker: "Remember", title: "More Than One Right Answer", body:
+          ex(["Clara inspected the map. She was a young archivist. She crouched beneath the floorboards. She held a lantern."],
+             '<span class="hl-place">Beneath the floorboards</span>, <b>Clara</b>, <span class="hl-app">a young archivist</span>, inspected the map, <span class="hl-part">holding a lantern</span>.') +
+          ex(["Or flip the appositive and move the -ing phrase:"],
+             '<span class="hl-place">Beneath the floorboards</span>, <span class="hl-app">a young archivist</span>, <b>Clara</b>, <span class="hl-part">holding a lantern</span>, inspected the map.') }
+      ]},
+      act3: { theme: "mixed", finale: "Begin the Finale &#9733;", slides: [
+        { act: true, kicker: "Act III", title: "Clock & Compass", line: "The finale. When AND where." },
+        { kicker: "The Challenge", title: "Two Phrases, One Sentence", body:
+          ex(["Owen sorted the mail before sunrise.", "Owen was the night-train conductor.", "Owen worked inside the caboose.", "Owen stamped each parcel."],
+             '<span class="hl-time">Before sunrise</span>, <b>Owen</b>, <span class="hl-app">the night-train conductor</span>, sorted the mail <span class="hl-place">inside the caboose</span>, <span class="hl-part">stamping each parcel</span>.') +
+          rule("Open with the time OR the place. Tuck the other one in later, often right after the action.") },
+        { kicker: "Remix Tip", title: "Swap the Spotlight", body:
+          ex(["Same sentences, place first:"],
+             '<span class="hl-place">Inside the caboose</span>, <span class="hl-app">the night-train conductor</span>, <b>Owen</b>, sorted the mail <span class="hl-time">before sunrise</span>, <span class="hl-part">stamping each parcel</span>.') +
+          '<p class="sl-p">Three acts, every move. Take a bow when you’re done.</p>' }
+      ]}
+    };
+
+    var deck = null, deckId = null, slideIdx = 0;
+    function deckFor() {
+      var st = stageOf(state.q);
+      return st === "time" ? (state.q >= 3 ? "twist" : "act1") : st === "place" ? "act2" : "act3";
+    }
+    function showTitle() {
+      var th = $("theater");
+      th.classList.remove("open", "fade"); th.classList.add("show"); th.setAttribute("data-theme", "time");
+      $("title-layer").style.display = "block"; $("slide-layer").style.display = "none"; $("skip-link").classList.add("hidden");
+      var b;
+      if (state.finished) b = '<button type="button" class="btn-stage" onclick="titleResults()">See My Results</button><button type="button" class="btn-ghost" onclick="playAgain()">Play Again</button>';
+      else if (state.q > 1 || state.saved.length) b = '<button type="button" class="btn-stage" onclick="titleContinue()">Continue: ' + ACT_NAME[stageOf(state.q)] + ', Scene ' + ((state.q - 1) % 3 + 1) + '</button><button type="button" class="btn-ghost" onclick="playAgain()">Start Over</button>';
+      else b = '<button type="button" class="btn-stage" onclick="playDeck(\'act1\')">&#9654; Start</button>';
+      $("title-btns").innerHTML = b;
+    }
+    function titleContinue() { var id = deckFor(); if (!state.shown[id]) playDeck(id); else hideTheater(); }
+    function titleResults() { hideTheater(); openFinish(); }
+
+    function playDeck(id) {
+      deckId = id; deck = DECKS[id]; slideIdx = 0;
+      var th = $("theater");
+      var alreadyUp = th.classList.contains("show") && !th.classList.contains("fade");
+      th.classList.remove("fade", "open"); th.classList.add("show"); th.setAttribute("data-theme", deck.theme);
+      $("title-layer").style.display = "none"; $("slide-layer").style.display = "flex"; $("skip-link").classList.remove("hidden");
+      renderSlide();
+      setTimeout(function () { th.classList.add("open"); }, alreadyUp ? 150 : 450);
+    }
+    function renderSlide() {
+      var s = deck.slides[slideIdx], last = slideIdx === deck.slides.length - 1;
+      var html = '<div class="slide' + (s.act ? " act" : "") + '"><div class="sl-kicker">' + s.kicker + '</div><div class="sl-title">' + s.title + "</div>";
+      if (s.line) html += '<p class="sl-line">' + s.line + "</p>";
+      if (s.body) html += s.body;
+      $("slide-holder").innerHTML = html + "</div>";
+      $("sl-back").style.visibility = slideIdx === 0 ? "hidden" : "visible";
+      $("sl-next").innerHTML = last ? deck.finale : "Next &rarr;";
+      var d = ""; for (var i = 0; i < deck.slides.length; i++) d += '<i class="' + (i === slideIdx ? "on" : "") + '"></i>';
+      $("sl-dots").innerHTML = d;
+      $("theater").scrollTop = 0;
+    }
+    function deckNext() { if (slideIdx >= deck.slides.length - 1) closeDeck(); else { slideIdx++; renderSlide(); } }
+    function deckBack() { if (slideIdx > 0) { slideIdx--; renderSlide(); } }
+    function closeDeck() {
+      if (deckId) { state.shown[deckId] = true; save(); }
+      hideTheater();
+      setTimeout(function () { $("student-input").focus(); }, 520);
+    }
+    function hideTheater() {
+      var th = $("theater");
+      th.classList.add("fade");
+      setTimeout(function () { th.classList.remove("show", "fade", "open"); }, 500);
+    }
+    document.addEventListener("keydown", function (e) {
+      if (!$("theater").classList.contains("show") || $("slide-layer").style.display === "none") return;
+      if (e.key === "ArrowRight") deckNext();
+      if (e.key === "ArrowLeft") deckBack();
+    });
+
+    (function boot() {
+      state = load();
+      if (!state) { state = freshState(); newPrompt(); save(); }
+      if (!state.shown || state.shown.place !== undefined) state.shown = {};
+      var bulbs = ""; for (var b = 0; b < 14; b++) bulbs += "<i></i>";
+      $("bulbs-top").innerHTML = bulbs; $("bulbs-bottom").innerHTML = bulbs;
+      $("fin-bulbs-top").innerHTML = bulbs; $("fin-bulbs-bottom").innerHTML = bulbs;
+      render();
+      if (state.phase === "passed" || state.phase === "remixed") {
+        var last = state.saved[state.saved.length - 1];
+        if (last && last.q === state.q) {
+          $("student-input").value = last.text;
+          showFeedback(evaluate(last.text, state.prompt), "pass");
+        }
+      }
+      showTitle();
+    })();
+  </script>
+</body>
+</html>
