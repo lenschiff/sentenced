@@ -1091,13 +1091,14 @@
 
       var raw = (text || "").replace(/\s+/g, " ").trim();
       var result = { passed: false, issues: issues, segs: [], sig: "", endMark: "." };
-      if (!raw) { add(0, "sentence", "Type your combined sentence in the box first."); return finish(); }
+      if (!raw) { add(0, "sentence", "Type your combined sentence in the box first."); result.early = true; return finish(); }
 
       var m = raw.match(/([.!?])["”’']?$/);
       var body = m ? raw.slice(0, m.index) : raw;
       result.endMark = m ? m[1] : "";
       if (/[.!?]/.test(body)) {
         add(1, "sentence", "Make it ONE sentence, with a single period at the very end. Combining means joining, not listing.");
+        result.early = true;
         return finish();
       }
       if (!m) add(1, "sentence", "End your sentence with a period.");
@@ -1263,6 +1264,7 @@
         result.chips = {};
         areas.forEach(function (a) { result.chips[a] = !issues.some(function (x) { return x.area === a; }); });
         if (!P.requirePart) delete result.chips.participle;
+        if (result.early) result.chips = {}; // nothing else was checked, so claim nothing
         result.fix = issues.length ? issues[0].msg : "";
         result.sig = result.segs.map(function (s) {
           switch (s.type) {
@@ -1455,19 +1457,21 @@
       card.className = "feedback-card open " + (pass ? "pass" : "retry");
       var titles = {
         pass: state.phase === "remixed" ? "Encore! A new shape that still works." : "Bravo! Every move lands.",
-        retry: "Notes from the director:",
+        retry: r.early && !r.segs.length && !$("student-input").value.trim() ? "The stage is empty!" : "Notes from the director:",
         same: "That works, but it’s the same shape as your first version."
       };
       $("fb-title").textContent = titles[mode];
       var chipHtml = "";
       for (var a in r.chips) chipHtml += '<span class="check-chip ' + (r.chips[a] ? "ok" : "no") + '">' + (r.chips[a] ? "✓ " : "○ ") + CHIP_LABEL[a] + "</span>";
       $("fb-checklist").innerHTML = chipHtml;
+      $("fb-checklist").style.display = chipHtml ? "flex" : "none";
       var echo = echoHtml(r);
       $("fb-echo").innerHTML = echo;
       $("fb-echo").style.display = echo ? "block" : "none";
       var good = [];
       for (a in r.chips) if (r.chips[a]) good.push(WORKED[a]);
       $("fb-worked").innerHTML = good.length ? "<strong>What worked:</strong> " + esc(good.join(", ")) + "." : "";
+      $("fb-worked").style.display = good.length ? "block" : "none";
       var fix = mode === "same" ? "Rearrange the moves. " + remixLines(state.prompt)[0] : r.fix;
       $("fb-fix").innerHTML = pass ? "" : "<strong>What to fix:</strong> " + esc(fix);
 
